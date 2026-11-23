@@ -3,23 +3,28 @@
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { v4 as uuidv4 } from "uuid";
-import { applySecurityHeaders } from "../lib/security.js";
+import { applySecurityHeaders, verifyAdminPassword } from "../lib/security.js";
 
-// Read environment variables
-const R2_ACCOUNT_ID = process.env.CLOUDFLARE_R2_ACCOUNT_ID || "63de55e3585d0ef6ef4458594669f71b";
-const R2_ACCESS_KEY_ID = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || "ff081101a613ca4190798cd0c9da2773";
-const R2_SECRET_ACCESS_KEY = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || "0cf61f46d299a18d22cbbbeb61f6d4af0f3219f931692a7b43b4faac26349f1f";
+// Read environment variables strictly (no hardcoded R2 credentials in repository)
+const R2_ACCOUNT_ID = process.env.CLOUDFLARE_R2_ACCOUNT_ID;
+const R2_ACCESS_KEY_ID = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID;
+const R2_SECRET_ACCESS_KEY = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY;
 const R2_BUCKET_NAME = process.env.CLOUDFLARE_R2_BUCKET_NAME || "enarah-modern";
-const R2_PUBLIC_URL = (process.env.CLOUDFLARE_R2_PUBLIC_URL || "https://pub-4cff48cfd0904acfa2890603fb3c0c40.r2.dev").replace(/\/$/, "");
+const R2_PUBLIC_URL = (process.env.CLOUDFLARE_R2_PUBLIC_URL || "").replace(/\/$/, "");
 
-const s3Client = new S3Client({
-  region: "auto",
-  endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-  credentials: {
-    accessKeyId: R2_ACCESS_KEY_ID,
-    secretAccessKey: R2_SECRET_ACCESS_KEY,
-  },
-});
+function getR2Client() {
+  if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) {
+    throw new Error("Cloudflare R2 environment variables are missing");
+  }
+  return new S3Client({
+    region: "auto",
+    endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: R2_ACCESS_KEY_ID,
+      secretAccessKey: R2_SECRET_ACCESS_KEY,
+    },
+  });
+}
 
 export default async function handler(req, res) {
   applySecurityHeaders(res);
@@ -39,17 +44,15 @@ export default async function handler(req, res) {
   }
 
   try {
-    const adminPassword = process.env.ADMIN_PASSWORD;
-    if (!adminPassword) {
-      return res.status(500).json({ success: false, error: "Server error: ADMIN_PASSWORD environment variable is missing" });
-    }
-    const clientPassword = req.headers["x-admin-password"];
-    if (clientPassword !== adminPassword) {
-      return res.status(401).json({
+    const auth = verifyAdminPassword(req);
+    if (!auth.ok) {
+      return res.status(auth.status).json({
         success: false,
-        error: "Unauthorized: Invalid admin password",
+        error: auth.error,
       });
     }
+
+    const s3Client = getR2Client();
 
     let body = req.body || {};
     if (typeof body === "string") {
@@ -58,13 +61,17 @@ export default async function handler(req, res) {
       } catch (e) {}
     }
 
-    const fileType = typeof body.fileType === "string" ? body.fileType : "image/webp";
+    const fileType = typeof body.fileType === "string" ? body.fileType.toLowerCase().trim() : "image/webp";
     let ext = "webp";
     let folder = "images";
-    if (fileType.includes("jpeg") || fileType.includes("jpg")) ext = "jpg";
-    else if (fileType.includes("png")) ext = "png";
-    else if (fileType.includes("mp4")) { ext = "mp4"; folder = "videos"; }
-    else if (fileType.includes("webm")) { ext = "webm"; folder = "videos"; }
+    if (fileType === "image/webp") ext = "webp";
+    else if (fileType === "image/jpeg" || fileType === "image/jpg") ext = "jpg";
+    else if (fileType === "image/png") ext = "png";
+    else if (fileType === "video/mp4") { ext = "mp4"; folder = "videos"; }
+    else if (fileType === "video/webm") { ext = "webm"; folder = "videos"; }
+    else {
+      return res.status(400).json({ success: false, error: "Unsupported fileType" });
+    }
 
     const fileKey = `${folder}/${uuidv4()}.${ext}`;
 

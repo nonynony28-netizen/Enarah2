@@ -423,3 +423,4 @@ export function evaluateMobileNotificationCapabilities(
     canRequestWebPushNow
   }
 }
+

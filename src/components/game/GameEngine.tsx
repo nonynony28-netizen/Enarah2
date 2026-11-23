@@ -206,6 +206,13 @@ type GameScreenState = 'start' | 'playing' | 'paused' | 'stage_clear' | 'game_wo
 
 const VIEWPORT_WIDTH = 960
 const VIEWPORT_HEIGHT = 540
+const LEADERBOARD_API_URL =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.hostname.endsWith('vercel.app'))
+    ? '/api/leaderboard'
+    : 'https://enarah2.vercel.app/api/leaderboard'
 
 export function GameEngine() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -426,7 +433,7 @@ export function GameEngine() {
   })
 
   useEffect(() => {
-    fetch(`/api/leaderboard?week=${weeklyInfo.weekId}`)
+    fetch(`${LEADERBOARD_API_URL}?week=${weeklyInfo.weekId}`)
       .then((res) => res.json())
       .then((data) => {
         if (data && Number.isFinite(Number(data.serverTimeMs))) {
@@ -447,7 +454,7 @@ export function GameEngine() {
       })
       .catch(() => {})
 
-    fetch(`/api/leaderboard?week=${weeklyInfo.prevWeekId}`)
+    fetch(`${LEADERBOARD_API_URL}?week=${weeklyInfo.prevWeekId}`)
       .then((res) => res.json())
       .then((data) => {
         if (data && Number.isFinite(Number(data.serverTimeMs))) {
@@ -2013,7 +2020,7 @@ export function GameEngine() {
     } catch {}
 
     try {
-      fetch('/api/leaderboard', {
+      fetch(LEADERBOARD_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

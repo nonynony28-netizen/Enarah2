@@ -265,6 +265,7 @@ export default function Home() {
   // Section 04: in-place "show all products" toggle & quick view modal
   const [showAllCollections, setShowAllCollections] = useState(false)
   const [activeCollectionModal, setActiveCollectionModal] = useState<typeof FEATURED_COLLECTIONS[0] | null>(null)
+  const [loadEmbeddedGame, setLoadEmbeddedGame] = useState(false)
   const collectionsRef = useRef<HTMLElement>(null)
 
   // Navigation scroll state
@@ -1590,7 +1591,8 @@ export default function Home() {
               alt="Natural Dusk Architectural Scene - Artificial Lights OFF"
               className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
               style={{ zIndex: 1 }}
-              loading="eager"
+              loading="lazy"
+              decoding="async"
             />
 
             {/* Layer 1 (Group): Artificial Architectural Lighting (Smooth 600ms Natural Light Fade-in) */}
@@ -1609,7 +1611,8 @@ export default function Home() {
                 alt="Architectural Room Lighting 3000K Warm White"
                 className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
                 style={{ zIndex: 1, willChange: 'opacity' }}
-                loading="eager"
+                loading="lazy"
+                decoding="async"
               />
 
               {/* 4000K Neutral White Middle Render */}
@@ -1623,7 +1626,8 @@ export default function Home() {
                   transition: isSimDragging ? 'none' : 'opacity 550ms cubic-bezier(0.16, 1, 0.3, 1)',
                   willChange: 'opacity'
                 }}
-                loading="eager"
+                loading="lazy"
+                decoding="async"
               />
 
               {/* 6000K Cool White Top Render */}
@@ -1637,7 +1641,8 @@ export default function Home() {
                   transition: isSimDragging ? 'none' : 'opacity 550ms cubic-bezier(0.16, 1, 0.3, 1)',
                   willChange: 'opacity'
                 }}
-                loading="eager"
+                loading="lazy"
+                decoding="async"
               />
             </div>
 
@@ -2379,18 +2384,51 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Embedded Playable Game Canvas Box */}
+          {/* Embedded Playable Game Canvas Box (Click-to-load so 5 game worlds do not bloat homepage) */}
           <div className="bg-[#11161F]/95 rounded-2xl sm:rounded-3xl p-0 sm:p-6 border border-[#222E3D] shadow-2xl mb-4 sm:mb-10">
-            <React.Suspense
-              fallback={
-                <div className="h-[420px] sm:h-[520px] flex flex-col items-center justify-center gap-4 text-slate-400">
-                  <Loader2 className="w-8 h-8 text-[#0062D2] animate-spin" />
-                  <span className="text-xs font-medium">{isAr ? 'جارٍ تحميل محرك اللعبة...' : 'Loading game engine...'}</span>
+            {loadEmbeddedGame ? (
+              <React.Suspense
+                fallback={
+                  <div className="h-[420px] sm:h-[520px] flex flex-col items-center justify-center gap-4 text-slate-400">
+                    <Loader2 className="w-8 h-8 text-[#0062D2] animate-spin" />
+                    <span className="text-xs font-medium">{isAr ? 'جارٍ تحميل محرك اللعبة...' : 'Loading game engine...'}</span>
+                  </div>
+                }
+              >
+                <GameEngine />
+              </React.Suspense>
+            ) : (
+              <div className="h-[340px] sm:h-[440px] flex flex-col items-center justify-center text-center px-6 py-10 bg-gradient-to-br from-[#0B1222] via-[#111B2E] to-[#0B1222] rounded-2xl border border-amber-500/20">
+                <div className="w-16 h-16 rounded-2xl bg-amber-400/15 border border-amber-400/40 flex items-center justify-center text-amber-400 mb-4 shadow-lg">
+                  <Gamepad2 className="w-8 h-8" />
                 </div>
-              }
-            >
-              <GameEngine />
-            </React.Suspense>
+                <h3 className="text-xl sm:text-2xl font-black text-white mb-2">
+                  {isAr ? 'بطل الإنارة — مغامرة اللمبة الأسطورية' : 'Light Hero — The Legendary Bulb'}
+                </h3>
+                <p className="text-slate-300 text-xs sm:text-sm max-w-md mb-6 leading-relaxed">
+                  {isAr
+                    ? '5 مراحل هندسية بألغاز كهربائية مترابطة، 16 عدواً فريداً، معارك زعماء، ولوحة شرف أسبوعية.'
+                    : '5 engineering worlds with interconnected puzzles, 16 unique enemies, boss battles, and a weekly leaderboard.'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setLoadEmbeddedGame(true)}
+                    className="px-7 py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm sm:text-base flex items-center gap-2 cursor-pointer transition-transform active:scale-95 shadow-lg"
+                  >
+                    <PlayCircle className="w-5 h-5" />
+                    <span>{isAr ? 'تشغيل اللعبة هنا' : 'Launch Game Here'}</span>
+                  </button>
+                  <Link
+                    to="/game"
+                    className="px-5 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-xs sm:text-sm flex items-center gap-2 transition-colors"
+                  >
+                    <span>{isAr ? 'فتح صفحة اللعبة الكاملة' : 'Open Full Game Page'}</span>
+                    <ArrowUpRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Instructions & Game Rules Grid */}

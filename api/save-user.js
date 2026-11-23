@@ -7,6 +7,7 @@ import {
   processCommittedWirePriceUpdate,
   handleWireAlertsPost,
 } from "../lib/wireAlerts.js";
+import { applySecurityHeaders, sanitizeString, verifyAdminPassword } from "../lib/security.js";
 
 // =====================================
 // MongoDB Cache
@@ -111,6 +112,7 @@ function isRateLimited(clientIp) {
 // API Handler
 // =====================================
 export default async function handler(req, res) {
+  applySecurityHeaders(res);
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader(
@@ -226,26 +228,25 @@ export default async function handler(req, res) {
       email === "admin_wire_prices@app.local" || type === "wire_prices";
     const isGameRewardsCommit =
       email === "admin_game_rewards@app.local" || type === "game_rewards";
+    const isVideoAssetCommit =
+      email === "admin_hero_video@app.local" ||
+      email === "admin_secondary_video@app.local" ||
+      type === "hero_video" ||
+      type === "secondary_video";
     const isGameLeaderboard =
       email.startsWith("game_hero_") || type === "game_leaderboard";
     const isAdminAction =
       type === "product" ||
       type === "project" ||
       isWirePriceCommit ||
-      isGameRewardsCommit;
+      isGameRewardsCommit ||
+      isVideoAssetCommit;
     if (isAdminAction) {
-      const adminPassword = process.env.ADMIN_PASSWORD;
-      if (!adminPassword) {
-        return res.status(500).json({
+      const auth = verifyAdminPassword(req);
+      if (!auth.ok) {
+        return res.status(auth.status).json({
           success: false,
-          error: "Server error: ADMIN_PASSWORD environment variable is missing",
-        });
-      }
-      const clientPassword = req.headers["x-admin-password"];
-      if (clientPassword !== adminPassword) {
-        return res.status(401).json({
-          success: false,
-          error: "Unauthorized: Invalid admin password",
+          error: auth.error,
         });
       }
     }
@@ -352,14 +353,14 @@ export default async function handler(req, res) {
 
     const newUser = {
       type: isWirePriceCommit ? "wire_prices" : type,
-      name,
-      email,
+      name: sanitizeString(name).slice(0, 120),
+      email: sanitizeString(email).slice(0, 180),
       phone: phoneField,
       rawPhone,
-      projectType: body.projectType || "",
-      buildingStage: body.buildingStage || "",
-      city: body.city || "",
-      notes: body.notes || "",
+      projectType: sanitizeString(String(body.projectType || "")).slice(0, 100),
+      buildingStage: sanitizeString(String(body.buildingStage || "")).slice(0, 100),
+      city: sanitizeString(String(body.city || "")).slice(0, 80),
+      notes: sanitizeString(String(body.notes || "")).slice(0, 1500),
       status: "new",
       createdAt: new Date(),
     };

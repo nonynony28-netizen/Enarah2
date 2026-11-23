@@ -999,6 +999,15 @@
           return true;
         });
 
+        function escapeHtml(val) {
+          return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#x27;');
+        }
+
         filteredItems.forEach((item) => {
           let media = {}; try { media = item.phone ? JSON.parse(item.phone) : {}; } catch {}
           const card = document.createElement("div"); card.className = "card";
@@ -1006,21 +1015,21 @@
           if (item.type === "contact" || item.type === "quote_request") {
             const isQuote = item.type === "quote_request";
             card.innerHTML = `<span class="badge ${isQuote ? 'project-badge' : 'contact-badge'}">${isQuote ? 'طلب مقايسة 📑' : 'طلب/رسالة 🔴'}</span>
-              <h3 style="margin-top: 30px;">${item.name || "بدون اسم"}</h3>
-              <p><span class="label">رقم الهاتف:</span> <span dir="ltr">${item.phone || item.rawPhone || "لا يوجد"}</span></p>
-              <p><span class="label">التفاصيل:</span> ${item.email || item.notes || "لا يوجد"}</p>
-              <button class="delete-btn" onclick="deleteItem('${item._id}')">مسح الطلب 🗑️</button>`;
+              <h3 style="margin-top: 30px;">${escapeHtml(item.name || "بدون اسم")}</h3>
+              <p><span class="label">رقم الهاتف:</span> <span dir="ltr">${escapeHtml(item.phone || item.rawPhone || "لا يوجد")}</span></p>
+              <p><span class="label">التفاصيل:</span> ${escapeHtml(item.email || item.notes || "لا يوجد")}</p>
+              <button class="delete-btn" onclick="deleteItem('${escapeHtml(item._id)}')">مسح الطلب 🗑️</button>`;
           } else if (media.type === "project") {
             const rawImage = media.imageUrl || '';
             const coverImage = rawImage.split(',')[0]?.trim() || '/images/default-product.jpg';
             card.innerHTML = `<span class="badge project-badge">مشروع 🟡</span>
-              ${rawImage ? `<img src="${coverImage}" alt="project image" />` : ""}
-              <h3>${item.name || "مشروع بدون اسم"}</h3>
-              <p><span class="label">التصنيف:</span> ${media.category || "غير محدد"}</p>
-              <p>${media.description || ""}</p>
+              ${rawImage ? `<img src="${escapeHtml(coverImage)}" alt="project image" />` : ""}
+              <h3>${escapeHtml(item.name || "مشروع بدون اسم")}</h3>
+              <p><span class="label">التصنيف:</span> ${escapeHtml(media.category || "غير محدد")}</p>
+              <p>${escapeHtml(media.description || "")}</p>
               <div style="display: flex; gap: 10px; margin-top: auto;">
-                <button class="edit-btn" onclick="openEditModal('${item._id}')">تعديل ✏️</button>
-                <button class="delete-btn" onclick="deleteItem('${item._id}')">حذف 🗑️</button>
+                <button class="edit-btn" onclick="openEditModal('${escapeHtml(item._id)}')">تعديل ✏️</button>
+                <button class="delete-btn" onclick="deleteItem('${escapeHtml(item._id)}')">حذف 🗑️</button>
               </div>`;
           } else {
             const isDiscount = media.category === "التخفيضات والعروض الخاصة" || (media.category && media.category.includes("تخفيض")) || (media.discountPrice && media.price && parseFloat(media.discountPrice) < parseFloat(media.price));
@@ -1047,14 +1056,14 @@
               : `<span style="background: rgba(16, 185, 129, 0.15); color: #a7f3d0; padding: 4px 10px; border-radius: 8px; font-size: 11px; font-weight: bold;">متوفر ✅ ${media.stockQty !== undefined ? `(${media.stockQty})` : ''}</span>`;
 
             card.innerHTML = `${badgeHtml}
-              ${media.imageUrl ? `<img src="${media.imageUrl}" alt="product image" />` : ""}
-              <h3>${item.name || "منتج بدون اسم"}</h3>
-              <p>${media.description || ""}</p>
+              ${media.imageUrl ? `<img src="${escapeHtml(media.imageUrl)}" alt="product image" />` : ""}
+              <h3>${escapeHtml(item.name || "منتج بدون اسم")}</h3>
+              <p>${escapeHtml(media.description || "")}</p>
               ${priceHtml}
               <div style="margin: 6px 0 14px;">${stockHtml}</div>
               <div style="display: flex; gap: 10px; margin-top: auto;">
-                <button class="edit-btn" onclick="openEditModal('${item._id}')">تعديل ✏️</button>
-                <button class="delete-btn" onclick="deleteItem('${item._id}')">حذف 🗑️</button>
+                <button class="edit-btn" onclick="openEditModal('${escapeHtml(item._id)}')">تعديل ✏️</button>
+                <button class="delete-btn" onclick="deleteItem('${escapeHtml(item._id)}')">حذف 🗑️</button>
               </div>`;
           }
           container.appendChild(card);

@@ -2,7 +2,8 @@
 // استقبال وتخزين وتحليل أحداث التحويل والزيارات (Conversion & Behavior Tracking)
 
 import { MongoClient } from 'mongodb'
-import { applySecurityHeaders, checkRateLimit, sanitizeString } from '../lib/security.js'
+import { applySecurityHeaders, checkRateLimit, sanitizeString, verifyAdminPassword } from '../lib/security.js'
+import { ensureDatabaseIndexes } from '../lib/dbIndexes.js'
 
 let cachedClient = null
 let cachedDb = null
@@ -66,6 +67,7 @@ export default async function handler(req, res) {
       }
 
       const { db } = await connectToDatabase()
+      void ensureDatabaseIndexes(db)
       const analyticsCollection = db.collection('analytics_events')
 
       const eventDocument = {
@@ -91,10 +93,16 @@ export default async function handler(req, res) {
     }
   }
 
-  // 2. استعراض إحصائيات التحويل للمشرف في لوحة التحكم (GET)
+  // 2. استعراض إحصائيات التحويل للمشرف في لوحة التحكم (GET - يتطلب مصادقة المشرف)
   if (req.method === 'GET') {
+    const auth = verifyAdminPassword(req)
+    if (!auth.ok) {
+      return res.status(auth.status).json({ success: false, error: auth.error })
+    }
+    res.setHeader('Cache-Control', 'private, no-store')
     try {
       const { db } = await connectToDatabase()
+      void ensureDatabaseIndexes(db)
       const analyticsCollection = db.collection('analytics_events')
 
       const days = parseInt(req.query.days || '30', 10)

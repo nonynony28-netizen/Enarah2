@@ -2,7 +2,7 @@
 // استقبال وتسجيل واستعراض أخطاء الإنتاج المجمعة (Error Monitoring & Grouping)
 
 import { MongoClient } from 'mongodb'
-import { applySecurityHeaders, checkRateLimit, sanitizeString } from '../lib/security.js'
+import { applySecurityHeaders, checkRateLimit, sanitizeString, verifyAdminPassword } from '../lib/security.js'
 
 let cachedClient = null
 let cachedDb = null
@@ -65,16 +65,22 @@ export default async function handler(req, res) {
         return res.status(400).json({ success: false, message: 'Invalid payload' })
       }
 
-      const { db } = await connectToDatabase()
-      const errorLogsCollection = db.collection('error_logs')
-
       if (payload.action === 'resolve' && payload.errorHash) {
+        const auth = verifyAdminPassword(req)
+        if (!auth.ok) {
+          return res.status(auth.status).json({ success: false, error: auth.error })
+        }
+        const { db } = await connectToDatabase()
+        const errorLogsCollection = db.collection('error_logs')
         await errorLogsCollection.updateOne(
-          { errorHash: payload.errorHash },
+          { errorHash: sanitizeString(String(payload.errorHash)) },
           { $set: { status: 'resolved', resolvedAt: new Date() } }
         )
         return res.status(200).json({ success: true, message: 'Resolved' })
       }
+
+      const { db } = await connectToDatabase()
+      const errorLogsCollection = db.collection('error_logs')
 
       const errorHash = payload.errorHash || 'general_err'
       const cleanMessage = sanitizeString(String(payload.message)).slice(0, 1000)
@@ -111,8 +117,13 @@ export default async function handler(req, res) {
     }
   }
 
-  // 2. استعراض الأخطاء للمشرف في لوحة التحكم (GET)
+  // 2. استعراض الأخطاء للمشرف في لوحة التحكم (GET - يتطلب مصادقة المشرف)
   if (req.method === 'GET') {
+    const auth = verifyAdminPassword(req)
+    if (!auth.ok) {
+      return res.status(auth.status).json({ success: false, error: auth.error })
+    }
+    res.setHeader('Cache-Control', 'private, no-store')
     try {
       const { db } = await connectToDatabase()
       const errorLogsCollection = db.collection('error_logs')

@@ -35,6 +35,12 @@ export default defineConfig({
             if (id.includes("framer-motion")) {
               return "vendor-motion";
             }
+            if (id.includes("three") || id.includes("@react-three")) {
+              return "vendor-three";
+            }
+            if (id.includes("recharts")) {
+              return "vendor-charts";
+            }
           }
         }
       }

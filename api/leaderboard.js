@@ -1,4 +1,5 @@
 import { applySecurityHeaders, checkRateLimit, sanitizeString } from '../lib/security.js'
+import { ensureDatabaseIndexes } from '../lib/dbIndexes.js'
 
 // Lazy-load MongoDB client promise only when MONGODB_URI is configured so the endpoint
 // never crashes at module import time when running in local/fallback mode.
@@ -119,6 +120,7 @@ export default async function handler(req, res) {
       const client = await getMongoClient()
       if (client) {
         const db = client.db('my_app_database')
+        void ensureDatabaseIndexes(db)
         const rawEntries = await db
           .collection('weekly_leaderboard')
           .find({ weekKey: { $in: matchKeys } })
@@ -213,9 +215,9 @@ export default async function handler(req, res) {
         })
       }
 
-      // Use valid YYYY-MM-DD weekId when provided, otherwise default to server-authoritative Tripoli currentWeekKey
-      const rawWeekId = typeof body.weekId === 'string' ? body.weekId.trim() : ''
-      const entryWeek = /^\d{4}-\d{2}-\d{2}$/.test(rawWeekId) ? rawWeekId : currentWeekKey
+      // Always bind new score submissions to the server-authoritative Tripoli currentWeekKey
+      // (prevents backdating or pre-seeding future weeks)
+      const entryWeek = currentWeekKey
       const identityKey = playerId || `${name.toLowerCase()}_${city.toLowerCase()}`
 
       const newEntry = {

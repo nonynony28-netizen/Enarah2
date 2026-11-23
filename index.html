@@ -22,22 +22,21 @@
     <meta name="build-version" content="2026.10.31-wires-v10" />
     <link rel="canonical" href="https://enarahmodern.com/" />
 
-    <!-- Preload Critical Hero Video and Poster for Instant Smooth Playback -->
-    <link rel="preload" as="video" href="/hero-video.mp4" type="video/mp4" fetchpriority="high" />
-    <link rel="preload" as="image" href="/poster.jpg" fetchpriority="high" />
+    <!-- Preload Critical Hero Poster for Instant LCP (avoid preloading desktop video on mobile) -->
+    <link rel="preload" as="image" href="/hero-poster.jpg" fetchpriority="high" />
 
-    <!-- محرك التخزين الفوري التكيفي للفيديو (للهواتف، الأجهزة الضعيفة، والإنترنت البطيء) -->
+    <!-- محرك التخزين الفوري التكيفي للفيديو (يعمل بعد تحميل الصفحة دون مزاحمة LCP) -->
     <script>
       (function() {
         try {
           var isMobileOrSlow = (window.innerWidth <= 768 || window.innerHeight <= 600) ||
             (navigator.connection && (navigator.connection.saveData || /2g|3g/.test(navigator.connection.effectiveType))) ||
             (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
-          
           var targetVideo = isMobileOrSlow ? '/hero-video-mobile.mp4' : '/hero-video.mp4';
           window.__ENARAH_TARGET_VIDEO__ = targetVideo;
 
-          if ('caches' in window) {
+          var hydrateVideoCache = function() {
+            if (!('caches' in window)) return;
             caches.open('enarah-video-cache-v2').then(function(cache) {
               cache.match(targetVideo).then(function(res) {
                 if (res) {
@@ -47,23 +46,12 @@
                       window.dispatchEvent(new CustomEvent('enarah_video_blob_ready', { detail: window.__ENARAH_HERO_BLOB_URL__ }));
                     }
                   });
-                } else {
-                  fetch(targetVideo).then(function(netRes) {
-                    if (netRes.ok) {
-                      var clone = netRes.clone();
-                      cache.put(targetVideo, clone);
-                      netRes.blob().then(function(blob) {
-                        if (blob && blob.size > 10000) {
-                          window.__ENARAH_HERO_BLOB_URL__ = URL.createObjectURL(blob);
-                          window.dispatchEvent(new CustomEvent('enarah_video_blob_ready', { detail: window.__ENARAH_HERO_BLOB_URL__ }));
-                        }
-                      });
-                    }
-                  }).catch(function(){});
                 }
               });
             });
-          }
+          };
+          if (document.readyState === 'complete') hydrateVideoCache();
+          else window.addEventListener('load', hydrateVideoCache, { once: true });
         } catch(e) {}
       })();
     </script>

@@ -2,6 +2,8 @@
 
 import { MongoClient } from "mongodb";
 import { handleWireAlertsGet } from "../lib/wireAlerts.js";
+import { applySecurityHeaders, verifyAdminPassword } from "../lib/security.js";
+import { ensureDatabaseIndexes } from "../lib/dbIndexes.js";
 
 // =====================================
 // MongoDB Connection Cache
@@ -47,6 +49,7 @@ async function connectToDatabase() {
 // API Handler
 // =====================================
 export default async function handler(req, res) {
+  applySecurityHeaders(res);
   // =====================================
   // CORS
   // =====================================
@@ -80,41 +83,45 @@ export default async function handler(req, res) {
 
     // الاتصال
     const { db } = await connectToDatabase();
+    void ensureDatabaseIndexes(db);
+
+    // التحقق من صلاحية كلمة مرور المسؤول عبر مقارنة آمنة (بدون أي كلمة مرور افتراضية في الكود)
+    const auth = verifyAdminPassword(req);
+    const isAuthenticated = auth.ok;
 
     // =====================================
-    // جلب جميع البيانات
-    // منتجات + رسائل العملاء + أسعار الأسلاك
+    // جلب البيانات باستعلام مفلتر في MongoDB لتجنب سحب سجلات الزوار الكاملة في كل طلب عام
     // =====================================
+    const queryFilter = isAuthenticated
+      ? {}
+      : {
+          type: { $nin: ["contact", "quote_request"] },
+          email: { $not: /@analytics\.local$/i },
+        };
+
     const users = await db
       .collection("users")
-      .find({})
+      .find(queryFilter)
       .sort({
         createdAt: -1,
       })
+      .limit(isAuthenticated ? 600 : 250)
       .toArray();
-
-    // التحقق من صلاحية كلمة مرور المسؤول
-    const adminPassword = process.env.ADMIN_PASSWORD || "23127";
-    const clientPassword = req.headers["x-admin-password"];
-    const isAuthenticated = clientPassword === adminPassword;
 
     let filteredUsers = users;
 
     if (!isAuthenticated) {
-      // للزوار العاديين: تصفية وحجب الرسائل والطلبات وإحصائيات الزوار
-      // مع فرض التحكم الإداري بالكوبونات من جهة الخادم (مخفي افتراضياً وعند التعطيل لا يتم إرسال أي كود كوبون)
+      res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
+      // فرض التحكم الإداري بالكوبونات من جهة الخادم (مخفي افتراضياً وعند التعطيل لا يتم إرسال أي كود كوبون)
       let latestGameRewardSeen = false;
       filteredUsers = users
         .filter((item) => {
-          const type = item.type || "product";
           const email = item.email || "";
-          const isContact = type === "contact";
-          const isAnalytics = email.includes("@analytics.local");
           if (email === "admin_game_rewards@app.local") {
             if (latestGameRewardSeen) return false;
             latestGameRewardSeen = true;
           }
-          return !isContact && !isAnalytics;
+          return true;
         })
         .map((item) => {
           if (item.email === "admin_game_rewards@app.local") {
@@ -167,6 +174,10 @@ export default async function handler(req, res) {
       type: item.type || "product",
     }));
 
+    if (isAuthenticated) {
+      res.setHeader("Cache-Control", "private, no-store");
+    }
+
     // =====================================
     // نجاح
     // =====================================
@@ -181,7 +192,7 @@ export default async function handler(req, res) {
 
     return res.status(500).json({
       success: false,
-      error: error.message || "Internal Server Error",
+      error: "Internal Server Error",
     });
   }
 }
