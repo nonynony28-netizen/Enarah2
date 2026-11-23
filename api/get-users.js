@@ -110,8 +110,13 @@ export default async function handler(req, res) {
 
     let filteredUsers = users;
 
+    res.setHeader("Vary", "x-admin-password");
     if (!isAuthenticated) {
-      res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
+      if (req.headers["x-admin-password"]) {
+        res.setHeader("Cache-Control", "private, no-store");
+      } else {
+        res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
+      }
       // فرض التحكم الإداري بالكوبونات من جهة الخادم (مخفي افتراضياً وعند التعطيل لا يتم إرسال أي كود كوبون)
       let latestGameRewardSeen = false;
       filteredUsers = users
