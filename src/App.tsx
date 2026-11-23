@@ -1,5 +1,5 @@
 import React, { useEffect, useState, lazy, Suspense } from 'react'
-import { Routes, Route, useNavigate, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 
 import WhatsAppButton from './components/WhatsAppButton'
 import AIChatWidget from './components/AIChatWidget'
@@ -23,7 +23,6 @@ const WirePrices = lazy(() => import('./pages/WirePrices'))
 const Contractors = lazy(() => import('./pages/Contractors'))
 const Offers = lazy(() => import('./pages/Offers'))
 const Game = lazy(() => import('./pages/Game'))
-const HomeCleanWhitePreview = lazy(() => import('./pages/HomeCleanWhitePreview'))
 
 const PageTransition = ({ children }: { children: React.ReactNode }) => {
   return <div className="w-full">{children}</div>
@@ -124,8 +123,8 @@ function App() {
             <Route path="/contact" element={<PageTransition><Contact /></PageTransition>} />
           </Route>
 
-          {/* 👈 مسار المعاينة للمحافظة على التوافق مع أي روابط سابقة */}
-          <Route path="/preview" element={<PageTransition><HomeCleanWhitePreview /></PageTransition>} />
+          {/* 👈 تحويل مسار المعاينة القديم إلى الرئيسية */}
+          <Route path="/preview" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
 

@@ -9,10 +9,11 @@ html, body, #root {
 
 html {
   scrollbar-gutter: stable;
+  overflow-x: clip;
 }
 
 body {
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* تحسين استهلاك المعالج مع تسريع معالجة الإطارات الخفيفة جداً للجوال */

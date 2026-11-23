@@ -26,7 +26,7 @@ import {
   RefreshCw
 } from 'lucide-react'
 import { useLanguage } from '../hooks/useLanguage'
-import WireAnatomy3D from '../components/WireAnatomy3D'
+const WireAnatomy3D = React.lazy(() => import('../components/WireAnatomy3D'))
 import {
   type WireApplication,
   WIRE_APPLICATIONS_V10,
@@ -382,6 +382,28 @@ export default function WirePrices() {
   // Search & Filtering State
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedFilter, setSelectedFilter] = useState<string>('all') // 'all' | 'pinned' | 'alerts' | size id
+  const [show3DLab, setShow3DLab] = useState(false)
+  const wire3dContainerRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (show3DLab) return
+    const el = wire3dContainerRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setShow3DLab(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShow3DLab(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '250px 0px' }
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [show3DLab])
 
   // Favorites / Personal Watchlist IDs
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
@@ -2700,9 +2722,31 @@ export default function WirePrices() {
       </section>
 
       {/* ========================================================================= */}
-      {/* SECTION D — INTERACTIVE 3D CABLE LABORATORY                               */}
+      {/* SECTION D — INTERACTIVE 3D CABLE LABORATORY (Viewport-gated to cut TBT)   */}
       {/* ========================================================================= */}
-      <WireAnatomy3D isAr={isAr} />
+      <div ref={wire3dContainerRef} className="min-h-[320px]">
+        {show3DLab ? (
+          <React.Suspense
+            fallback={
+              <div className="max-w-6xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
+                {isAr ? 'جارٍ تجهيز المختبر ثلاثي الأبعاد...' : 'Loading 3D Wire Laboratory...'}
+              </div>
+            }
+          >
+            <WireAnatomy3D isAr={isAr} />
+          </React.Suspense>
+        ) : (
+          <div className="max-w-6xl mx-auto px-4 py-12 text-center">
+            <button
+              type="button"
+              onClick={() => setShow3DLab(true)}
+              className="px-5 py-2.5 rounded-xl bg-[#102A43] text-white text-sm font-bold hover:bg-[#173B5E] transition-colors cursor-pointer"
+            >
+              {isAr ? 'تشغيل المختبر التفاعلي ثلاثي الأبعاد' : 'Load 3D Cable Laboratory'}
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* ========================================================================= */}
       {/* MODAL 1 — SMART WIRE PRICE ALERT DIALOG ("تابع سعر هذا السلك")            */}
