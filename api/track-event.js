@@ -105,75 +105,154 @@ export default async function handler(req, res) {
       void ensureDatabaseIndexes(db)
       const analyticsCollection = db.collection('analytics_events')
 
-      const days = parseInt(req.query.days || '30', 10)
-      const dateThreshold = new Date()
-      dateThreshold.setDate(dateThreshold.getDate() - days)
+      // دعم الفلترة بالأيام أو بنطاق زمني مخصص بتوقيت ليبيا (UTC+2)
+      let startDateObj = null;
+      let endDateObj = null;
+      const startParam = typeof req.query.startDate === 'string' ? req.query.startDate.trim() : '';
+      const endParam = typeof req.query.endDate === 'string' ? req.query.endDate.trim() : '';
+      const dateRe = /^\d{4}-\d{2}-\d{2}$/;
 
-      const filter = { createdAt: { $gte: dateThreshold } }
+      if (dateRe.test(startParam) && dateRe.test(endParam)) {
+        startDateObj = new Date(`${startParam}T00:00:00.000+02:00`);
+        endDateObj = new Date(`${endParam}T23:59:59.999+02:00`);
+      }
+
+      const days = Math.max(1, Math.min(365, parseInt(req.query.days || '30', 10) || 30));
+      if (!startDateObj || Number.isNaN(startDateObj.getTime()) || !endDateObj || Number.isNaN(endDateObj.getTime())) {
+        endDateObj = new Date();
+        startDateObj = new Date(endDateObj.getTime() - days * 24 * 60 * 60 * 1000);
+      }
+
+      const filter = { createdAt: { $gte: startDateObj, $lte: endDateObj } }
 
       // حساب مقاييس التحويل الرئيسية
-      const totalEvents = await analyticsCollection.countDocuments(filter)
-      const whatsappClicks = await analyticsCollection.countDocuments({ ...filter, eventName: 'whatsapp_click' })
-      const phoneClicks = await analyticsCollection.countDocuments({ ...filter, eventName: 'phone_click' })
-      const contactSubmits = await analyticsCollection.countDocuments({ ...filter, eventName: 'contact_form_submitted' })
-      const quoteRequests = await analyticsCollection.countDocuments({ ...filter, eventName: 'quote_request_submitted' })
-      const productViews = await analyticsCollection.countDocuments({ ...filter, eventName: 'product_viewed' })
-      const heroCtaClicks = await analyticsCollection.countDocuments({ ...filter, eventName: 'hero_cta_clicked' })
+      const [
+        totalEvents,
+        pageViews,
+        whatsappClicks,
+        phoneClicks,
+        contactSubmits,
+        quoteRequests,
+        productViews,
+        projectViews,
+        heroCtaClicks,
+        uniqueVisitorsArr,
+        uniqueSessionsArr,
+        topReferrers,
+        devices,
+        rawVitalEvents,
+        topCampaigns
+      ] = await Promise.all([
+        analyticsCollection.countDocuments(filter),
+        analyticsCollection.countDocuments({ ...filter, eventName: 'page_view' }),
+        analyticsCollection.countDocuments({ ...filter, eventName: 'whatsapp_click' }),
+        analyticsCollection.countDocuments({ ...filter, eventName: 'phone_click' }),
+        analyticsCollection.countDocuments({ ...filter, eventName: 'contact_form_submitted' }),
+        analyticsCollection.countDocuments({ ...filter, eventName: 'quote_request_submitted' }),
+        analyticsCollection.countDocuments({ ...filter, eventName: 'product_viewed' }),
+        analyticsCollection.countDocuments({ ...filter, eventName: 'project_viewed' }),
+        analyticsCollection.countDocuments({ ...filter, eventName: 'hero_cta_clicked' }),
+        analyticsCollection.distinct('visitorId', filter),
+        analyticsCollection.distinct('sessionId', filter),
+        analyticsCollection.aggregate([
+          { $match: filter },
+          { $group: { _id: '$referrer', count: { $sum: 1 } } },
+          { $sort: { count: -1 } },
+          { $limit: 8 }
+        ]).toArray(),
+        analyticsCollection.aggregate([
+          { $match: filter },
+          { $group: { _id: '$deviceType', count: { $sum: 1 } } }
+        ]).toArray(),
+        analyticsCollection.find(
+          { ...filter, eventName: 'web_vital' },
+          { projection: { 'properties.name': 1, 'properties.value': 1, 'properties.rating': 1, deviceType: 1, createdAt: 1 } }
+        ).sort({ createdAt: -1 }).limit(3000).toArray(),
+        analyticsCollection.aggregate([
+          { $match: { ...filter, 'utm.source': { $exists: true, $ne: '' } } },
+          { $group: {
+              _id: { source: '$utm.source', campaign: '$utm.campaign' },
+              count: { $sum: 1 }
+          }},
+          { $sort: { count: -1 } },
+          { $limit: 6 }
+        ]).toArray()
+      ]);
 
-      // عدد الزوار الفريدين
-      const uniqueVisitors = (await analyticsCollection.distinct('visitorId', filter)).length
-      const uniqueSessions = (await analyticsCollection.distinct('sessionId', filter)).length
+      const uniqueVisitors = uniqueVisitorsArr.filter(Boolean).length;
+      const uniqueSessions = uniqueSessionsArr.filter(Boolean).length;
 
       const totalConversions = whatsappClicks + phoneClicks + contactSubmits + quoteRequests
       const conversionRate = uniqueSessions > 0 ? ((totalConversions / uniqueSessions) * 100).toFixed(1) : '0.0'
 
-      // مصادر الحركة الأكثر تحويلاً
-      const topReferrers = await analyticsCollection.aggregate([
-        { $match: filter },
-        { $group: { _id: '$referrer', count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 8 }
-      ]).toArray()
+      // حساب p75 الفعلي وتوزيع الجودة وتفصيل الأجهزة لكل مؤشر Web Vital حقيقي بدون تلفيق
+      const vitalBuckets = new Map();
+      for (const ev of rawVitalEvents) {
+        const name = ev?.properties?.name;
+        const val = Number(ev?.properties?.value);
+        if (!name || !Number.isFinite(val)) continue;
+        if (!vitalBuckets.has(name)) {
+          vitalBuckets.set(name, {
+            _id: name,
+            values: [],
+            sum: 0,
+            goodSamples: 0,
+            needsImprovementSamples: 0,
+            poorSamples: 0,
+            devices: { mobile: [], desktop: [] },
+            lastUpdated: ev.createdAt || null
+          });
+        }
+        const bucket = vitalBuckets.get(name);
+        bucket.values.push(val);
+        bucket.sum += val;
+        const rating = ev?.properties?.rating;
+        if (rating === 'good') bucket.goodSamples++;
+        else if (rating === 'needs-improvement') bucket.needsImprovementSamples++;
+        else if (rating === 'poor') bucket.poorSamples++;
+        if (ev.deviceType === 'mobile') bucket.devices.mobile.push(val);
+        else bucket.devices.desktop.push(val);
+        if (ev.createdAt && (!bucket.lastUpdated || new Date(ev.createdAt) > new Date(bucket.lastUpdated))) {
+          bucket.lastUpdated = ev.createdAt;
+        }
+      }
 
-      // الأجهزة الأكثر استخداماً
-      const devices = await analyticsCollection.aggregate([
-        { $match: filter },
-        { $group: { _id: '$deviceType', count: { $sum: 1 } } }
-      ]).toArray()
+      const calcP75 = (arr) => {
+        if (!arr || arr.length === 0) return null;
+        const sorted = [...arr].sort((a, b) => a - b);
+        const idx = Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.75) - 1);
+        return sorted[idx];
+      };
 
-      // مؤشرات الأداء الحيوية الحقيقية للمتصفحات (Core Web Vitals Aggregation)
-      const vitals = await analyticsCollection.aggregate([
-        { $match: { ...filter, eventName: 'web_vital' } },
-        { $group: {
-            _id: '$properties.name',
-            avgValue: { $avg: '$properties.value' },
-            samplesCount: { $sum: 1 },
-            goodSamples: {
-              $sum: { $cond: [{ $eq: ['$properties.rating', 'good'] }, 1, 0] }
-            }
-        }},
-        { $sort: { _id: 1 } }
-      ]).toArray()
-
-      // أداء حملات التسويق (Campaigns & UTMs)
-      const topCampaigns = await analyticsCollection.aggregate([
-        { $match: { ...filter, 'utm.source': { $exists: true, $ne: '' } } },
-        { $group: {
-            _id: { source: '$utm.source', campaign: '$utm.campaign' },
-            count: { $sum: 1 }
-        }},
-        { $sort: { count: -1 } },
-        { $limit: 6 }
-      ]).toArray()
+      const vitals = Array.from(vitalBuckets.values())
+        .sort((a, b) => a._id.localeCompare(b._id))
+        .map((b) => ({
+          _id: b._id,
+          samplesCount: b.values.length,
+          avgValue: b.values.length > 0 ? b.sum / b.values.length : null,
+          p75: calcP75(b.values),
+          goodSamples: b.goodSamples,
+          needsImprovementSamples: b.needsImprovementSamples,
+          poorSamples: b.poorSamples,
+          mobileP75: calcP75(b.devices.mobile),
+          mobileSamples: b.devices.mobile.length,
+          desktopP75: calcP75(b.devices.desktop),
+          desktopSamples: b.devices.desktop.length,
+          lastUpdated: b.lastUpdated
+        }));
 
       return res.status(200).json({
         success: true,
         data: {
           periodDays: days,
+          periodStart: startDateObj.toISOString(),
+          periodEnd: endDateObj.toISOString(),
+          generatedAt: new Date().toISOString(),
           summary: {
             uniqueVisitors,
             uniqueSessions,
             totalEvents,
+            pageViews,
             totalConversions,
             conversionRate: `${conversionRate}%`,
             whatsappClicks,
@@ -181,6 +260,7 @@ export default async function handler(req, res) {
             contactSubmits,
             quoteRequests,
             productViews,
+            projectViews,
             heroCtaClicks
           },
           topReferrers,

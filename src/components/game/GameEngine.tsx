@@ -515,11 +515,13 @@ export function GameEngine() {
 
     const fetchCloudRewards = async () => {
       try {
-        const res = await fetch('https://enarah2.vercel.app/api/get-users')
+        const res = await fetch('https://enarah2.vercel.app/api/get-users?scope=public')
         if (res.ok) {
           const data = await res.json()
           if (data && data.success && Array.isArray(data.data)) {
-            const updates = data.data.filter((item: any) => item.email === 'admin_game_rewards@app.local')
+            const updates = data.data.filter(
+              (item: any) => item.type === 'game_rewards' || item.email === 'admin_game_rewards@app.local'
+            )
             if (updates.length > 0) {
               // api/get-users sorts by createdAt: -1, so updates[0] is the newest admin setting
               const latest = updates[0]

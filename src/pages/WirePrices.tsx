@@ -778,7 +778,7 @@ export default function WirePrices() {
     const fetchWirePrices = async () => {
       let data: any = null
       try {
-        data = await fetchWireApiGet('')
+        data = await fetchWireApiGet('?scope=public')
       } catch {
         return
       }
@@ -787,7 +787,7 @@ export default function WirePrices() {
 
       try {
         const updates = data.data.filter(
-          (item: any) => item.email === 'admin_wire_prices@app.local'
+          (item: any) => item.type === 'wire_prices' || item.email === 'admin_wire_prices@app.local'
         )
 
         if (updates.length > 0) {

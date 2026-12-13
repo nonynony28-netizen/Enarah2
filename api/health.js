@@ -28,11 +28,18 @@ export default async function handler(req, res) {
   applySecurityHeaders(res)
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-admin-password')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-token, x-admin-password')
+  res.setHeader('Cache-Control', 'no-store')
 
   if (req.method === 'OPTIONS') return res.status(200).end()
 
   const startTime = Date.now()
+  const r2Configured = Boolean(
+    process.env.CLOUDFLARE_R2_ACCOUNT_ID &&
+    process.env.CLOUDFLARE_R2_ACCESS_KEY_ID &&
+    process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY &&
+    process.env.CLOUDFLARE_R2_PUBLIC_URL
+  )
 
   try {
     const { db } = await connectToDatabase()
@@ -43,7 +50,11 @@ export default async function handler(req, res) {
     return res.status(200).json({
       status: 'healthy',
       timestamp: new Date().toISOString(),
+      responseTimeMs: dbLatencyMs,
       services: {
+        website: {
+          status: 'operational',
+        },
         database: {
           status: 'connected',
           latencyMs: dbLatencyMs,
@@ -51,6 +62,10 @@ export default async function handler(req, res) {
         api: {
           status: 'operational',
           nodeVersion: process.version,
+        },
+        r2: {
+          status: r2Configured ? 'connected' : 'not_configured',
+          configured: r2Configured,
         }
       }
     })
@@ -59,11 +74,23 @@ export default async function handler(req, res) {
     return res.status(503).json({
       status: 'critical',
       timestamp: new Date().toISOString(),
+      responseTimeMs: dbLatencyMs,
       services: {
+        website: {
+          status: 'operational',
+        },
         database: {
           status: 'disconnected',
           latencyMs: dbLatencyMs,
           error: 'Connection timeout or cluster unreachable'
+        },
+        api: {
+          status: 'degraded',
+          nodeVersion: process.version,
+        },
+        r2: {
+          status: r2Configured ? 'connected' : 'not_configured',
+          configured: r2Configured,
         }
       }
     })

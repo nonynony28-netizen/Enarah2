@@ -211,18 +211,47 @@ export default async function handler(req, res) {
     const priceStr = typeof body.price === "string" ? body.price.trim() : "";
     const discountPriceStr =
       typeof body.discountPrice === "string" ? body.discountPrice.trim() : "";
-    const stockStatus =
-      typeof body.stockStatus === "string"
-        ? body.stockStatus.trim().toLowerCase()
-        : "available";
-    const stockQtyStr =
-      typeof body.stockQty === "string" ? body.stockQty.trim() : "";
 
     const price = priceStr ? parseFloat(priceStr) : undefined;
     const discountPrice = discountPriceStr
       ? parseFloat(discountPriceStr)
       : undefined;
-    const stockQty = stockQtyStr ? parseInt(stockQtyStr, 10) : undefined;
+
+    const ALLOWED_PUBLISH_STATUSES = new Set(["published", "draft", "archived"]);
+    const rawPublishStatus =
+      typeof body.publishStatus === "string"
+        ? body.publishStatus.trim().toLowerCase()
+        : "";
+    const publishStatus = ALLOWED_PUBLISH_STATUSES.has(rawPublishStatus)
+      ? rawPublishStatus
+      : "published";
+
+    const ALLOWED_WORKFLOW_STATUSES = new Set([
+      "NEW",
+      "REVIEWED",
+      "CONTACTED",
+      "WAITING",
+      "COMPLETED",
+      "ARCHIVED",
+      "new",
+      "reviewed",
+      "contacted",
+      "waiting",
+      "completed",
+      "archived",
+    ]);
+    const rawWorkflowStatus =
+      typeof body.status === "string" ? body.status.trim() : "";
+    const workflowStatus = ALLOWED_WORKFLOW_STATUSES.has(rawWorkflowStatus)
+      ? rawWorkflowStatus.toUpperCase()
+      : "NEW";
+
+    const internalNotes =
+      typeof body.internalNotes === "string"
+        ? sanitizeString(body.internalNotes).slice(0, 2000)
+        : "";
+    const verified =
+      body.verified === true || body.verified === "true";
 
     const isWirePriceCommit =
       email === "admin_wire_prices@app.local" || type === "wire_prices";
@@ -236,6 +265,8 @@ export default async function handler(req, res) {
     const isCmsAdminEntity =
       type === "media_asset" ||
       type === "brand" ||
+      type === "promotion" ||
+      type === "activity_log" ||
       type === "seo_config" ||
       type === "admin_settings" ||
       email === "admin_seo_config@app.local" ||
@@ -348,25 +379,49 @@ export default async function handler(req, res) {
     } else if (
       type !== "contact" &&
       type !== "quote_request" &&
+      type !== "activity_log" &&
       !isWirePriceCommit &&
       !isGameRewardsCommit &&
       !email.includes("@analytics.local")
     ) {
+      let existingRawJson = {};
+      if (rawPhone && rawPhone.startsWith("{")) {
+        try { existingRawJson = JSON.parse(rawPhone); } catch {}
+      }
       const phoneData = {
-        imageUrl,
-        videoUrl: finalVideoUrl,
-        description,
+        ...existingRawJson,
+        imageUrl: imageUrl || existingRawJson.imageUrl || "",
+        videoUrl: finalVideoUrl || existingRawJson.videoUrl || "",
+        description: description || existingRawJson.description || "",
         type,
-        category,
-        price,
-        discountPrice,
-        stockStatus,
-        stockQty,
+        category: category || existingRawJson.category || "",
+        price: price !== undefined ? price : existingRawJson.price,
+        discountPrice: discountPrice !== undefined ? discountPrice : existingRawJson.discountPrice,
+        publishStatus,
+        ...(type === "brand" ? { verified, origin: sanitizeString(String(body.origin || existingRawJson.origin || "")).slice(0, 80) } : {}),
+        ...(type === "promotion"
+          ? {
+              active: body.active !== false && body.active !== "false" && existingRawJson.active !== false,
+              startDate: sanitizeString(String(body.startDate || existingRawJson.startDate || "")).slice(0, 40),
+              endDate: sanitizeString(String(body.endDate || existingRawJson.endDate || "")).slice(0, 40),
+              couponCode: sanitizeString(String(body.couponCode || existingRawJson.couponCode || "")).slice(0, 40),
+              discountType: sanitizeString(String(body.discountType || existingRawJson.discountType || "percent")).slice(0, 20),
+              discountValue: Number(body.discountValue ?? existingRawJson.discountValue) || 0,
+              associatedProducts: Array.isArray(body.associatedProducts)
+                ? body.associatedProducts
+                : Array.isArray(existingRawJson.associatedProducts)
+                ? existingRawJson.associatedProducts
+                : [],
+            }
+          : {}),
         ...(type === "media_asset"
           ? {
               mediaKind: finalVideoUrl && !imageUrl ? "video" : "image",
               originalSize: Number(body.originalSize) || undefined,
               compressedSize: Number(body.compressedSize) || undefined,
+              width: Number(body.width) || existingRawJson.width || undefined,
+              height: Number(body.height) || existingRawJson.height || undefined,
+              duration: Number(body.duration) || existingRawJson.duration || undefined,
               mimeType: typeof body.mimeType === "string" ? body.mimeType.slice(0, 60) : undefined,
               alt: typeof body.alt === "string" ? sanitizeString(body.alt).slice(0, 160) : name,
             }
@@ -385,7 +440,10 @@ export default async function handler(req, res) {
       buildingStage: sanitizeString(String(body.buildingStage || "")).slice(0, 100),
       city: sanitizeString(String(body.city || "")).slice(0, 80),
       notes: sanitizeString(String(body.notes || "")).slice(0, 1500),
-      status: "new",
+      internalNotes,
+      publishStatus,
+      ...(type === "brand" ? { verified } : {}),
+      status: workflowStatus,
       createdAt: new Date(),
     };
 

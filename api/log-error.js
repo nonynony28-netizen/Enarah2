@@ -72,11 +72,19 @@ export default async function handler(req, res) {
         }
         const { db } = await connectToDatabase()
         const errorLogsCollection = db.collection('error_logs')
+        const resolutionNotes = sanitizeString(String(payload.resolutionNotes || '')).slice(0, 1000)
         await errorLogsCollection.updateOne(
           { errorHash: sanitizeString(String(payload.errorHash)) },
-          { $set: { status: 'resolved', resolvedAt: new Date() } }
+          {
+            $set: {
+              status: 'resolved',
+              resolvedAt: new Date(),
+              resolvedBy: 'admin',
+              resolutionNotes
+            }
+          }
         )
-        return res.status(200).json({ success: true, message: 'Resolved' })
+        return res.status(200).json({ success: true, message: 'Resolved', resolutionNotes })
       }
 
       const { db } = await connectToDatabase()

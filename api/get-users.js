@@ -2,7 +2,12 @@
 
 import { MongoClient } from "mongodb";
 import { handleWireAlertsGet } from "../lib/wireAlerts.js";
-import { applySecurityHeaders, issueAdminSessionToken, verifyAdminPassword } from "../lib/security.js";
+import {
+  applySecurityHeaders,
+  checkRateLimit,
+  issueAdminSessionToken,
+  verifyAdminPassword,
+} from "../lib/security.js";
 import { ensureDatabaseIndexes } from "../lib/dbIndexes.js";
 
 // =====================================
@@ -81,121 +86,210 @@ export default async function handler(req, res) {
       return await handleWireAlertsGet(req, res, connectToDatabase);
     }
 
-    // الاتصال
+    const scope = urlObj.searchParams.get("scope") || "";
+
+    // التحقق من صلاحية كلمة مرور المسؤول أو التوكن الموقع مع حماية ضد هجمات التخمين
+    const auth = verifyAdminPassword(req);
+    const isAuthenticated = auth.ok;
+    const rawPasswordHeader = req.headers["x-admin-password"];
+    const clientIp = String(
+      req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown"
+    )
+      .split(",")[0]
+      .trim();
+
+    if (rawPasswordHeader && !isAuthenticated) {
+      const allowed = checkRateLimit(`admin_login:${clientIp}`, 10, 15 * 60 * 1000);
+      if (!allowed) {
+        res.setHeader("Vary", "x-admin-password, Authorization, x-admin-token");
+        res.setHeader("Cache-Control", "private, no-store");
+        return res.status(429).json({
+          success: false,
+          isAdmin: false,
+          error: "Too many failed login attempts. Please wait 15 minutes.",
+        });
+      }
+    }
+
+    res.setHeader("Vary", "x-admin-password, Authorization, x-admin-token");
+
+    // الفصل التام بين واجهة الإدارة والواجهة العامة:
+    // أي طلب بدون scope=public ودون توثيق مسؤول يرد بـ 401 Unauthorized ولا يكشف أي سجلات
+    if (!isAuthenticated && scope !== "public") {
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(auth.status === 500 ? 500 : 401).json({
+        success: false,
+        isAdmin: false,
+        error: auth.error || "Unauthorized: Admin authentication required",
+      });
+    }
+
+    // الاتصال بقاعدة البيانات بعد اجتياز التحقق أو عند طلب النطاق العام المفلتر
     const { db } = await connectToDatabase();
     void ensureDatabaseIndexes(db);
 
-    // التحقق من صلاحية كلمة مرور المسؤول عبر مقارنة آمنة (بدون أي كلمة مرور افتراضية في الكود)
-    const auth = verifyAdminPassword(req);
-    const isAuthenticated = auth.ok;
+    if (!isAuthenticated && scope === "public") {
+      res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
 
-    // =====================================
-    // جلب البيانات باستعلام مفلتر في MongoDB لتجنب سحب سجلات الزوار الكاملة في كل طلب عام
-    // =====================================
-    const queryFilter = isAuthenticated
-      ? {}
-      : {
-          type: { $nin: ["contact", "quote_request", "media_asset", "seo_config", "admin_settings", "brand"] },
-          email: { $not: /@analytics\.local$/i },
-        };
+      const SYSTEM_SENTINEL_EMAILS = new Set([
+        "admin_wire_prices@app.local",
+        "admin_game_rewards@app.local",
+        "admin_hero_video@app.local",
+        "admin_secondary_video@app.local",
+        "admin_settings@app.local",
+        "admin_seo_config@app.local",
+      ]);
 
-    const users = await db
-      .collection("users")
-      .find(queryFilter)
-      .sort({
-        createdAt: -1,
-      })
-      .limit(isAuthenticated ? 800 : 250)
-      .toArray();
+      const queryFilter = {
+        $or: [
+          {
+            type: {
+              $in: [
+                "product",
+                "project",
+                "wire_prices",
+                "game_rewards",
+                "hero_video",
+                "secondary_video",
+                "brand",
+                "promotion",
+                "admin_settings",
+                "seo_config",
+                null,
+              ],
+            },
+          },
+          { type: { $exists: false } },
+        ],
+        publishStatus: { $nin: ["draft", "archived"] },
+        email: { $not: /@analytics\.local$/i },
+      };
 
-    let filteredUsers = users;
-    const hasAdminAuthHeader = Boolean(
-      req.headers["x-admin-password"] || req.headers["authorization"] || req.headers["x-admin-token"]
-    );
+      const users = await db
+        .collection("users")
+        .find(queryFilter)
+        .sort({ createdAt: -1 })
+        .limit(300)
+        .toArray();
 
-    res.setHeader("Vary", "x-admin-password, Authorization, x-admin-token");
-    if (!isAuthenticated) {
-      if (hasAdminAuthHeader) {
-        res.setHeader("Cache-Control", "private, no-store");
-      } else {
-        res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
-      }
-      // فرض التحكم الإداري بالكوبونات من جهة الخادم (مخفي افتراضياً وعند التعطيل لا يتم إرسال أي كود كوبون)
       let latestGameRewardSeen = false;
-      filteredUsers = users
-        .filter((item) => {
-          const email = item.email || "";
-          if (email === "admin_game_rewards@app.local") {
-            if (latestGameRewardSeen) return false;
-            latestGameRewardSeen = true;
-          }
-          return true;
-        })
-        .map((item) => {
-          if (item.email === "admin_game_rewards@app.local") {
-            try {
-              const rawStr = item.rawPhone || item.phone || "{}";
-              const parsed = JSON.parse(rawStr);
-              const cfg = parsed.config || {};
-              const enabled = cfg.isEnabled === true && cfg.v8AdminConfigured === true;
-              return {
-                ...item,
-                phone: JSON.stringify({
-                  type: "game_rewards",
-                  config: enabled
-                    ? cfg
-                    : {
-                        isEnabled: false,
-                        rewardType: "no_reward",
-                        couponCode: "",
-                        discountTitle: "",
-                        discountDetails: "",
-                        giftItemName: "",
-                        giftInstructions: "",
-                        victoryMsg:
-                          cfg.victoryMsg ||
-                          "أنت بطل أسطوري حقيقي للإنارة! لقد عبرت المراحل الثماني وهزمت ملك الظلام الكهربائي بنجاح تام.",
-                      },
-                }),
-              };
-            } catch {
-              return {
-                ...item,
-                phone: JSON.stringify({
-                  type: "game_rewards",
-                  config: { isEnabled: false, rewardType: "no_reward", couponCode: "" },
-                }),
-              };
-            }
-          }
-          return item;
+      const sanitizedPublicData = [];
+
+      for (const item of users) {
+        const email = typeof item.email === "string" ? item.email.trim().toLowerCase() : "";
+        const isSentinel = SYSTEM_SENTINEL_EMAILS.has(email);
+
+        // استبعاد السجلات الخاصة أو القديمة التي لا تحمل type صريحاً وليست JSON عاماً
+        if (!item.type && !isSentinel) {
+          const phoneStr = typeof item.phone === "string" ? item.phone.trim() : "";
+          if (!phoneStr.startsWith("{")) continue;
+        }
+
+        // استبعاد السجلات المخفية أو المؤرشفة داخل JSON
+        let parsedPhone = null;
+        const rawPhoneStr = typeof item.rawPhone === "string" && item.rawPhone.trim()
+          ? item.rawPhone
+          : typeof item.phone === "string"
+          ? item.phone
+          : "";
+        if (rawPhoneStr.trim().startsWith("{")) {
+          try {
+            parsedPhone = JSON.parse(rawPhoneStr);
+          } catch {}
+        }
+
+        if (
+          parsedPhone &&
+          (parsedPhone.publishStatus === "draft" || parsedPhone.publishStatus === "archived")
+        ) {
+          continue;
+        }
+        if (parsedPhone && parsedPhone.type === "promotion" && parsedPhone.active === false) {
+          continue;
+        }
+
+        if (email === "admin_game_rewards@app.local" || item.type === "game_rewards") {
+          if (latestGameRewardSeen) continue;
+          latestGameRewardSeen = true;
+        }
+
+        let cleanPhone = item.phone;
+        if (email === "admin_game_rewards@app.local" || item.type === "game_rewards") {
+          const cfg = (parsedPhone && parsedPhone.config) || {};
+          const enabled = cfg.isEnabled === true && cfg.v8AdminConfigured === true;
+          cleanPhone = JSON.stringify({
+            type: "game_rewards",
+            config: enabled
+              ? cfg
+              : {
+                  isEnabled: false,
+                  rewardType: "no_reward",
+                  couponCode: "",
+                  discountTitle: "",
+                  discountDetails: "",
+                  giftItemName: "",
+                  giftInstructions: "",
+                  victoryMsg:
+                    cfg.victoryMsg ||
+                    "أنت بطل أسطوري حقيقي للإنارة! لقد عبرت المراحل الخمس وهزمت ملك الظلام الكهربائي بنجاح تام.",
+                },
+          });
+        }
+
+        let normalizedType = item.type;
+        if (!normalizedType) {
+          if (email === "admin_wire_prices@app.local") normalizedType = "wire_prices";
+          else if (email === "admin_game_rewards@app.local") normalizedType = "game_rewards";
+          else if (email === "admin_hero_video@app.local") normalizedType = "hero_video";
+          else if (email === "admin_secondary_video@app.local") normalizedType = "secondary_video";
+          else if (email === "admin_settings@app.local") normalizedType = "admin_settings";
+          else if (email === "admin_seo_config@app.local") normalizedType = "seo_config";
+          else if (parsedPhone && parsedPhone.type) normalizedType = parsedPhone.type;
+          else normalizedType = "product";
+        }
+
+        sanitizedPublicData.push({
+          _id: item._id,
+          type: normalizedType,
+          name: item.name,
+          ...(isSentinel ? { email } : {}),
+          phone: cleanPhone,
+          publishStatus: item.publishStatus || (parsedPhone && parsedPhone.publishStatus) || "published",
+          verified: typeof item.verified === "boolean" ? item.verified : undefined,
+          createdAt: item.createdAt,
         });
+      }
+
+      return res.status(200).json({
+        success: true,
+        scope: "public",
+        count: sanitizedPublicData.length,
+        data: sanitizedPublicData,
+        isAdmin: false,
+      });
     }
 
-    // =====================================
-    // إضافة type افتراضي للبيانات القديمة
-    // product = المنتجات القديمة
-    // contact = الرسائل الجديدة
-    // =====================================
-    const formattedUsers = filteredUsers.map((item) => ({
+    // استجابة المسؤول الموثق بالكامل
+    res.setHeader("Cache-Control", "private, no-store");
+    const users = await db
+      .collection("users")
+      .find({})
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .toArray();
+
+    const formattedUsers = users.map((item) => ({
       ...item,
       type: item.type || "product",
     }));
 
-    let sessionInfo = null;
-    if (isAuthenticated) {
-      res.setHeader("Cache-Control", "private, no-store");
-      sessionInfo = issueAdminSessionToken();
-    }
+    const sessionInfo = issueAdminSessionToken();
 
-    // =====================================
-    // نجاح
-    // =====================================
     return res.status(200).json({
       success: true,
       count: formattedUsers.length,
       data: formattedUsers,
-      isAdmin: isAuthenticated,
+      isAdmin: true,
       ...(sessionInfo ? { adminToken: sessionInfo.token, tokenExpiresAt: sessionInfo.expiresAt } : {}),
     });
   } catch (error) {
