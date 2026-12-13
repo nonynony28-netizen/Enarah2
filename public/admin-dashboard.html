@@ -161,7 +161,8 @@
     .game-rewards-btn { background: linear-gradient(135deg, #ec4899, #8b5cf6); color: white; }
 
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
-    .card { background: var(--card-bg); border-radius: 16px; padding: 20px; position: relative; border: 1px solid var(--card-border); display: flex; flex-direction: column; }
+    .card { background: var(--card-bg); border-radius: 16px; padding: 20px; position: relative; border: 1px solid var(--card-border); display: flex; flex-direction: column; min-width: 0; overflow: hidden; overflow-wrap: anywhere; word-break: break-word; }
+    .contact-message-box { background: rgba(6, 21, 43, 0.65); border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 10px; padding: 10px 12px; margin: 6px 0 14px; max-height: 200px; overflow-y: auto; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; color: #e2e8f0; }
     .badge { position: absolute; top: 15px; left: 15px; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
     .contact-badge { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
     .product-badge { background: rgba(139, 92, 246, 0.2); color: #ddd6fe; }
@@ -1000,7 +1001,11 @@
         });
 
         function escapeHtml(val) {
-          return String(val ?? '')
+          const decoded = String(val ?? '')
+            .replace(/&quot;/g, '"')
+            .replace(/&#x27;/g, "'")
+            .replace(/&amp;/g, '&');
+          return decoded
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
@@ -1014,10 +1019,14 @@
 
           if (item.type === "contact" || item.type === "quote_request") {
             const isQuote = item.type === "quote_request";
+            const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleString('ar-LY') : '';
+            const rawDetails = item.email || item.notes || "لا يوجد";
             card.innerHTML = `<span class="badge ${isQuote ? 'project-badge' : 'contact-badge'}">${isQuote ? 'طلب مقايسة 📑' : 'طلب/رسالة 🔴'}</span>
-              <h3 style="margin-top: 30px;">${escapeHtml(item.name || "بدون اسم")}</h3>
-              <p><span class="label">رقم الهاتف:</span> <span dir="ltr">${escapeHtml(item.phone || item.rawPhone || "لا يوجد")}</span></p>
-              <p><span class="label">التفاصيل:</span> ${escapeHtml(item.email || item.notes || "لا يوجد")}</p>
+              <h3 style="margin-top: 30px; margin-bottom: 8px;">${escapeHtml(item.name || "بدون اسم")}</h3>
+              ${dateStr ? `<div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">🕒 ${escapeHtml(dateStr)}</div>` : ""}
+              <p style="margin: 4px 0;"><span class="label">رقم الهاتف:</span> <span dir="ltr">${escapeHtml(item.phone || item.rawPhone || "لا يوجد")}</span></p>
+              <div style="margin-top: 6px;"><span class="label">التفاصيل:</span></div>
+              <div class="contact-message-box">${escapeHtml(rawDetails)}</div>
               <button class="delete-btn" onclick="deleteItem('${escapeHtml(item._id)}')">مسح الطلب 🗑️</button>`;
           } else if (media.type === "project") {
             const rawImage = media.imageUrl || '';
