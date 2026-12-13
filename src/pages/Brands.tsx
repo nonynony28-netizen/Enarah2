@@ -476,10 +476,10 @@ export default function Brands() {
 
           <div className="relative flex flex-wrap items-center gap-3 shrink-0">
             <Link
-              to="/products"
+              to="/wire-prices"
               className="px-5 py-2.5 rounded-xl border border-white/20 hover:bg-white/10 text-xs font-semibold text-white transition-colors"
             >
-              {isAr ? 'تصفح كتالوج الأسلاك' : 'Wires Catalog'}
+              {isAr ? 'تصفح أسعار الأسلاك' : 'Wire Prices'}
             </Link>
             <Link
               to="/contact"
@@ -561,11 +561,11 @@ export default function Brands() {
                 <div className="flex items-center gap-2">
                   {activeBrandModal.hasCatalogProducts ? (
                     <Link
-                      to="/products"
+                      to="/wire-prices"
                       className="flex-1 py-2 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-medium text-center text-slate-800 transition-colors"
                       onClick={() => setActiveBrandModal(null)}
                     >
-                      {isAr ? 'عرض منتجات الأسلاك المتوفرة' : 'View Wire Catalog'}
+                      {isAr ? 'عرض أسعار الأسلاك المتوفرة' : 'View Wire Prices'}
                     </Link>
                   ) : null}
                   <a

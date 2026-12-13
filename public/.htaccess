@@ -6,6 +6,9 @@
   RewriteCond %{HTTPS} off
   RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+  # 1b. Redirect legacy /products route permanently to /wire-prices
+  RewriteRule ^products(/.*)?$ /wire-prices [L,R=301]
+
   # 2. React Router SPA rewrite rules
   RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f

@@ -5,26 +5,20 @@
         http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
   <url>
     <loc>https://enarahmodern.com/</loc>
-    <lastmod>2026-08-24</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.00</priority>
   </url>
   <url>
-    <loc>https://enarahmodern.com/products</loc>
-    <lastmod>2026-08-24</lastmod>
+    <loc>https://enarahmodern.com/wire-prices</loc>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://enarahmodern.com/brands</loc>
-    <lastmod>2026-08-24</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
-  </url>
-  <url>
-    <loc>https://enarahmodern.com/wire-prices</loc>
-    <lastmod>2026-08-24</lastmod>
-    <changefreq>daily</changefreq>
     <priority>0.90</priority>
   </url>
   <url>

@@ -12,7 +12,6 @@ import { initErrorMonitoring } from './utils/errorTracker'
 import { initWebVitals } from './utils/webVitals'
 
 // ⚡ تحميل تفاعلي كسول (React Lazy Loading & Code-Splitting) لتقليل حجم الحزمة الابتدائية وتخصيص السرعة للهواتف
-const Products = lazy(() => import('./pages/Products'))
 const Brands = lazy(() => import('./pages/Brands'))
 const Projects = lazy(() => import('./pages/Projects'))
 const About = lazy(() => import('./pages/About'))
@@ -50,10 +49,21 @@ function App() {
     }
   }, []);
 
+  // مزامنة الرابط القياسي (Canonical / OpenGraph URL) لكل صفحة تلقائياً
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const normalizedPath = location.pathname === '/' ? '/' : location.pathname.replace(/\/+$/, '');
+    const canonicalUrl = `https://enarahmodern.com${normalizedPath}`;
+    const canonicalLink = document.querySelector('link[rel="canonical"]');
+    if (canonicalLink) canonicalLink.setAttribute('href', canonicalUrl);
+    const ogUrl = document.querySelector('meta[property="og:url"]');
+    if (ogUrl) ogUrl.setAttribute('content', canonicalUrl);
+  }, [location.pathname]);
+
   // التحميل المسبق للصفحات في وقت الخمول لفتحها فوراً بـ 0 ثانية بدلاً من أي تأخير
   useEffect(() => {
     const prefetchTimer = setTimeout(() => {
-      import('./pages/Products')
+      import('./pages/WirePrices')
       import('./pages/Projects')
       import('./pages/Contact')
     }, 1200)
@@ -105,7 +115,8 @@ function App() {
 
           {/* الصفحات الفرعية المغلفة بالتخطيط المشترك */}
           <Route element={<Layout />}>
-            <Route path="/products" element={<PageTransition><Products /></PageTransition>} />
+            <Route path="/products" element={<Navigate to="/wire-prices" replace />} />
+            <Route path="/products/*" element={<Navigate to="/wire-prices" replace />} />
             <Route path="/offers" element={<PageTransition><Offers /></PageTransition>} />
             <Route path="/brands" element={<PageTransition><Brands /></PageTransition>} />
             <Route path="/projects" element={<PageTransition><Projects /></PageTransition>} />

@@ -47,10 +47,10 @@ export default function Offers() {
                 : 'Check back regularly for upcoming promotional campaigns.'}
             </p>
             <Link
-              to="/products"
+              to="/wire-prices"
               className="inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-[#0062D2] text-white text-xs font-medium hover:bg-[#0047A5] transition-colors"
             >
-              {isAr ? 'استعرض المنتجات' : 'Browse Products'}
+              {isAr ? 'استعرض أسعار الأسلاك' : 'View Wire Prices'}
             </Link>
           </div>
         ) : (

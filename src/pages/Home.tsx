@@ -297,13 +297,6 @@ export default function Home() {
       badge: isAr ? 'خاص' : 'Pro'
     },
     {
-      path: '/wire-prices',
-      label: isAr ? 'أسعار الأسلاك' : 'Wire Prices',
-      desc: isAr ? 'جدول أسعار الأسلاك والمناشئ المعتمدة' : 'Daily certified wire prices',
-      icon: Zap,
-      badge: isAr ? 'يومي' : 'Daily'
-    },
-    {
       path: '/branches',
       label: isAr ? 'فروعنا' : 'Our Branches',
       desc: isAr ? 'معارض بنغازي والبيضاء وأوقات العمل' : 'Benghazi & Al-Bayda showrooms',
@@ -534,12 +527,12 @@ export default function Home() {
           {/* Desktop Nav Links - Centered */}
           <nav className="hidden lg:flex items-center justify-center gap-7 text-sm font-medium absolute left-1/2 -translate-x-1/2">
             <Link
-              to="/products"
+              to="/wire-prices"
               className={`transition-colors hover:text-[#0062D2] ${
                 isScrolled ? 'text-[#15191E]' : 'text-white/95 hover:text-white'
               }`}
             >
-              المنتجات
+              أسعار الأسلاك
             </Link>
             <Link
               to="/offers"
@@ -688,11 +681,11 @@ export default function Home() {
             >
               <div className="flex flex-col gap-2 text-base font-semibold">
                 <Link
-                  to="/products"
+                  to="/wire-prices"
                   onClick={() => setMobileMenuOpen(false)}
                   className="min-h-[44px] py-2.5 px-3.5 rounded-xl hover:bg-slate-50 transition-colors flex items-center justify-between"
                 >
-                  <span>المنتجات والتشكيلات</span>
+                  <span>أسعار الأسلاك</span>
                   <ArrowLeft className="w-4 h-4 opacity-40 shrink-0" />
                 </Link>
                 <Link
@@ -821,10 +814,10 @@ export default function Home() {
             {/* CTAs */}
             <div className="flex flex-wrap items-center gap-4">
               <Link
-                to="/products"
+                to="/wire-prices"
                 className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 bg-[#0062D2] hover:bg-[#0047A5] text-white font-medium text-sm rounded-full transition-all duration-200 shadow-lg shadow-[#0062D2]/25 group"
               >
-                <span>اكتشف حلول الإضاءة</span>
+                <span>أسعار الأسلاك</span>
                 <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
               </Link>
               <Link
@@ -2211,11 +2204,11 @@ export default function Home() {
               {/* زر الإجراء السريع لسطح المكتب */}
               <div className="pt-2 hidden lg:block">
                 <Link 
-                  to="/products"
+                  to="/wire-prices"
                   className="mobile-btn inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs sm:text-sm transition-all duration-200 shadow-sm hover:shadow active:scale-95 cursor-pointer text-center group"
                 >
                   <ShoppingCart className="w-4 h-4" />
-                  <span>{isAr ? 'استكشف كتالوج الأسلاك واطلب أونلاين' : 'Explore Wire Catalog & Order Online'}</span>
+                  <span>{isAr ? 'استكشف أسعار الأسلاك واطلب أونلاين' : 'Explore Wire Prices & Order Online'}</span>
                   <ArrowLeft className="w-4 h-4 rtl:rotate-0 ltr:rotate-180 group-hover:-translate-x-1 transition-transform" />
                 </Link>
               </div>
@@ -2239,11 +2232,11 @@ export default function Home() {
             {/* زر الإجراء السريع على الموبايل (يظهر تحت الصورة مباشرة لراحة التصفح) */}
             <div className="order-3 lg:hidden w-full pt-1">
               <Link 
-                to="/products"
+                to="/wire-prices"
                 className="mobile-btn inline-flex items-center justify-center gap-2.5 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs sm:text-sm transition-all duration-200 shadow-sm hover:shadow active:scale-95 cursor-pointer text-center group"
               >
                 <ShoppingCart className="w-4 h-4" />
-                <span>{isAr ? 'استكشف كتالوج الأسلاك واطلب أونلاين' : 'Explore Wire Catalog & Order Online'}</span>
+                <span>{isAr ? 'استكشف أسعار الأسلاك واطلب أونلاين' : 'Explore Wire Prices & Order Online'}</span>
                 <ArrowLeft className="w-4 h-4 rtl:rotate-0 ltr:rotate-180 group-hover:-translate-x-1 transition-transform" />
               </Link>
             </div>
@@ -2579,8 +2572,8 @@ export default function Home() {
               <h4 className="text-sm font-semibold text-white mb-4">التنقل السريع</h4>
               <ul className="space-y-2.5 text-sm">
                 <li>
-                  <Link to="/products" className="hover:text-white transition-colors">
-                    المنتجات والكتالوجات
+                  <Link to="/wire-prices" className="hover:text-white transition-colors">
+                    أسعار الأسلاك
                   </Link>
                 </li>
                 <li>
@@ -2591,11 +2584,6 @@ export default function Home() {
                 <li>
                   <Link to="/brands" className="hover:text-white transition-colors">
                     العلامات التجارية
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/wire-prices" className="hover:text-white transition-colors">
-                    أسعار الأسلاك
                   </Link>
                 </li>
                 <li>

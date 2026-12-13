@@ -6,11 +6,10 @@ export default function Footer() {
   const { isAr } = useLanguage()
 
   const quickLinks = [
-    { path: '/products', label: isAr ? 'المنتجات والكتالوجات' : 'Products & Catalog' },
+    { path: '/wire-prices', label: isAr ? 'أسعار الأسلاك' : 'Wire Prices' },
     { path: '/offers', label: isAr ? 'التخفيضات والعروض' : 'Offers & Discounts' },
     { path: '/projects', label: isAr ? 'المشاريع المنفذة' : 'Executed Projects' },
     { path: '/brands', label: isAr ? 'العلامات التجارية' : 'Global Brands' },
-    { path: '/wire-prices', label: isAr ? 'أسعار الأسلاك' : 'Wire Prices' },
     { path: '/contractors', label: isAr ? 'قسم المقاولين والكميات' : 'Contractors & Wholesale' },
     { path: '/branches', label: isAr ? 'فروعنا' : 'Our Branches' },
     { path: '/about', label: isAr ? 'عن الشركة' : 'About Company' },
