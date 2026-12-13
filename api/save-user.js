@@ -354,7 +354,7 @@ export default async function handler(req, res) {
     const newUser = {
       type: isWirePriceCommit ? "wire_prices" : type,
       name: sanitizeString(name).slice(0, 120),
-      email: sanitizeString(email).slice(0, 180),
+      email: sanitizeString(email).slice(0, type === "contact" ? 2500 : 180),
       phone: phoneField,
       rawPhone,
       projectType: sanitizeString(String(body.projectType || "")).slice(0, 100),
