@@ -52,7 +52,7 @@ export default async function handler(req, res) {
   );
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, x-admin-password"
+    "Content-Type, Authorization, x-admin-token, x-admin-password"
   );
 
   if (req.method === "OPTIONS") {
@@ -108,11 +108,27 @@ export default async function handler(req, res) {
       });
     }
 
-    // 2. Delete the associated image from Cloudflare R2 automatically
+    // 2. Delete associated R2 media ONLY if no other document still references that URL
     try {
       const phoneData = JSON.parse(itemToDelete.phone || "{}");
-      if (phoneData.imageUrl) {
-        await deleteImageFromR2(phoneData.imageUrl);
+      const candidateUrls = [
+        ...(typeof phoneData.imageUrl === "string"
+          ? phoneData.imageUrl.split(",").map((u) => u.trim()).filter(Boolean)
+          : []),
+        ...(typeof phoneData.videoUrl === "string" && phoneData.videoUrl.trim()
+          ? [phoneData.videoUrl.trim()]
+          : []),
+      ];
+
+      for (const url of candidateUrls) {
+        const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const stillReferenced = await db.collection("users").findOne({
+          _id: { $ne: itemToDelete._id },
+          phone: { $regex: escaped },
+        });
+        if (!stillReferenced) {
+          await deleteImageFromR2(url);
+        }
       }
     } catch (e) {
       console.warn("Could not parse image URL for R2 cleanup:", e);

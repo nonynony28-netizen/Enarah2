@@ -3,6 +3,7 @@
 import { MongoClient, ObjectId } from "mongodb";
 import { uploadSingleImage } from "../lib/multer.js";
 import { processAndUploadImage, deleteImageFromR2 } from "../lib/r2.js";
+import { applySecurityHeaders, verifyAdminPassword } from "../lib/security.js";
 
 let cachedClient = null;
 let cachedDb = null;
@@ -52,6 +53,7 @@ export const config = {
 };
 
 export default async function handler(req, res) {
+  applySecurityHeaders(res);
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader(
     "Access-Control-Allow-Methods",
@@ -59,7 +61,7 @@ export default async function handler(req, res) {
   );
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, x-admin-password"
+    "Content-Type, Authorization, x-admin-token, x-admin-password"
   );
 
   if (req.method === "OPTIONS") {
@@ -83,15 +85,11 @@ export default async function handler(req, res) {
     });
   }
 
-  const adminPassword = process.env.ADMIN_PASSWORD;
-  if (!adminPassword) {
-    return res.status(500).json({ success: false, error: "Server error: ADMIN_PASSWORD environment variable is missing" });
-  }
-  const clientPassword = req.headers["x-admin-password"];
-  if (clientPassword !== adminPassword) {
-    return res.status(401).json({
+  const auth = verifyAdminPassword(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({
       success: false,
-      error: "Unauthorized: Invalid admin password",
+      error: auth.error,
     });
   }
 
@@ -150,32 +148,41 @@ export default async function handler(req, res) {
       existingPhoneData = JSON.parse(existingItem.phone || "{}");
     } catch {}
 
-    let imageUrl = existingPhoneData.imageUrl || "";
+    let imageUrl =
+      incomingPhoneData.imageUrl !== undefined
+        ? incomingPhoneData.imageUrl
+        : typeof body.imageUrl === "string"
+        ? body.imageUrl.trim()
+        : existingPhoneData.imageUrl || "";
 
+    const uploadedFile = req.file || (req.files && req.files.image && req.files.image[0]);
     // If a new image file is provided in update form:
-    if (req.file) {
+    if (uploadedFile) {
       // 1. Delete old image from R2
-      if (imageUrl) {
-        await deleteImageFromR2(imageUrl);
+      if (existingPhoneData.imageUrl) {
+        await deleteImageFromR2(existingPhoneData.imageUrl);
       }
       // 2. Process and upload new image to R2
-      imageUrl = await processAndUploadImage(req.file.buffer, "products");
+      imageUrl = await processAndUploadImage(uploadedFile.buffer, "products");
     }
 
     const updatedPhoneData = {
       ...existingPhoneData,
       imageUrl,
-      description: description || existingPhoneData.description,
-      category: category || existingPhoneData.category,
-      videoUrl: videoUrl || existingPhoneData.videoUrl,
+      description: incomingPhoneData.description !== undefined ? incomingPhoneData.description : description || existingPhoneData.description,
+      category: incomingPhoneData.category !== undefined ? incomingPhoneData.category : category || existingPhoneData.category,
+      videoUrl: incomingPhoneData.videoUrl !== undefined ? incomingPhoneData.videoUrl : videoUrl || existingPhoneData.videoUrl,
+      alt: incomingPhoneData.alt !== undefined ? incomingPhoneData.alt : existingPhoneData.alt,
       price: price !== undefined ? price : existingPhoneData.price,
       discountPrice: discountPrice !== undefined ? discountPrice : existingPhoneData.discountPrice,
       stockStatus: stockStatus || existingPhoneData.stockStatus,
       stockQty: stockQty !== undefined ? stockQty : existingPhoneData.stockQty,
     };
 
+    const serializedPhone = JSON.stringify(updatedPhoneData);
     const updateData = {
-      phone: JSON.stringify(updatedPhoneData),
+      phone: serializedPhone,
+      ...(existingItem.rawPhone ? { rawPhone: serializedPhone } : {}),
     };
     if (name) updateData.name = name;
 
@@ -194,7 +201,7 @@ export default async function handler(req, res) {
     console.error("MongoDB Update Error:", error);
     return res.status(500).json({
       success: false,
-      error: error.message || "Internal Server Error",
+      error: "Internal Server Error",
     });
   }
 }

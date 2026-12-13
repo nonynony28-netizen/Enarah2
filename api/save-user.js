@@ -117,7 +117,7 @@ export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, x-admin-password, x-subscriber-token, X-Idempotency-Key"
+    "Content-Type, Authorization, x-admin-token, x-admin-password, x-subscriber-token, X-Idempotency-Key"
   );
 
   const clientIp =
@@ -233,6 +233,13 @@ export default async function handler(req, res) {
       email === "admin_secondary_video@app.local" ||
       type === "hero_video" ||
       type === "secondary_video";
+    const isCmsAdminEntity =
+      type === "media_asset" ||
+      type === "brand" ||
+      type === "seo_config" ||
+      type === "admin_settings" ||
+      email === "admin_seo_config@app.local" ||
+      email === "admin_settings@app.local";
     const isGameLeaderboard =
       email.startsWith("game_hero_") || type === "game_leaderboard";
     const isAdminAction =
@@ -240,7 +247,8 @@ export default async function handler(req, res) {
       type === "project" ||
       isWirePriceCommit ||
       isGameRewardsCommit ||
-      isVideoAssetCommit;
+      isVideoAssetCommit ||
+      isCmsAdminEntity;
     if (isAdminAction) {
       const auth = verifyAdminPassword(req);
       if (!auth.ok) {
@@ -258,16 +266,19 @@ export default async function handler(req, res) {
       });
     }
 
-    // Process and upload files automatically to Cloudflare R2 if attached
-    let imageUrl = "";
+    // Process and upload files automatically to Cloudflare R2 if attached, or accept Media Center URLs
+    let imageUrl = typeof body.imageUrl === "string" ? body.imageUrl.trim() : "";
     let finalVideoUrl = videoUrl;
 
     if (req.files) {
       if (req.files.image && req.files.image[0]) {
-        imageUrl = await processAndUploadImage(
+        const uploadedImgUrl = await processAndUploadImage(
           req.files.image[0].buffer,
-          "products"
+          type === "brand" ? "brands" : "products"
         );
+        if (uploadedImgUrl) {
+          imageUrl = imageUrl ? `${imageUrl}, ${uploadedImgUrl}` : uploadedImgUrl;
+        }
       }
       if (req.files.video && req.files.video[0]) {
         finalVideoUrl = await uploadVideoToR2(
@@ -279,12 +290,16 @@ export default async function handler(req, res) {
 
     const { db } = await connectToDatabase();
 
-    // في حال رفع فيديو للواجهة أو الفيديو الثاني: نقوم بحذف السجلات القديمة
+    // في حال رفع فيديو للواجهة أو الفيديو الثاني أو تحديث السيو/الإعدادات: نقوم بحذف السجلات القديمة
     if (
       email === "admin_hero_video@app.local" ||
       email === "admin_secondary_video@app.local" ||
+      email === "admin_seo_config@app.local" ||
+      email === "admin_settings@app.local" ||
       type === "hero_video" ||
-      type === "secondary_video"
+      type === "secondary_video" ||
+      type === "seo_config" ||
+      type === "admin_settings"
     ) {
       await db.collection("users").deleteMany({
         $or: [{ email }, { type }],
@@ -347,6 +362,15 @@ export default async function handler(req, res) {
         discountPrice,
         stockStatus,
         stockQty,
+        ...(type === "media_asset"
+          ? {
+              mediaKind: finalVideoUrl && !imageUrl ? "video" : "image",
+              originalSize: Number(body.originalSize) || undefined,
+              compressedSize: Number(body.compressedSize) || undefined,
+              mimeType: typeof body.mimeType === "string" ? body.mimeType.slice(0, 60) : undefined,
+              alt: typeof body.alt === "string" ? sanitizeString(body.alt).slice(0, 160) : name,
+            }
+          : {}),
       };
       phoneField = JSON.stringify(phoneData);
     }
@@ -393,13 +417,14 @@ export default async function handler(req, res) {
           : "User saved successfully",
       insertedId: result.insertedId,
       imageUrl,
+      videoUrl: finalVideoUrl,
       ...(alertTriggerSummary ? { alertTriggerSummary } : {}),
     });
   } catch (error) {
     console.error("MongoDB Save Error:", error);
     return res.status(500).json({
       success: false,
-      error: error.message || "Internal Server Error",
+      error: "Internal Server Error",
     });
   }
 }

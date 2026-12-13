@@ -2,7 +2,7 @@
 
 import { uploadVideoToR2 } from "../lib/r2.js";
 import { uploadSingleImage } from "../lib/multer.js";
-import { applySecurityHeaders } from "../lib/security.js";
+import { applySecurityHeaders, verifyAdminPassword } from "../lib/security.js";
 
 // Global in-memory storage for active chunked upload sessions
 const chunkStore = new Map();
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
   applySecurityHeaders(res);
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-admin-password");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-admin-token, x-admin-password");
 
   if (req.method === "OPTIONS") {
     return res.status(200).end();
@@ -47,13 +47,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const adminPassword = process.env.ADMIN_PASSWORD;
-    if (!adminPassword) {
-      return res.status(500).json({ success: false, error: "Server error: ADMIN_PASSWORD environment variable is missing" });
-    }
-    const clientPassword = req.headers["x-admin-password"];
-    if (clientPassword !== adminPassword) {
-      return res.status(401).json({ success: false, error: "Unauthorized: Invalid admin password" });
+    const auth = verifyAdminPassword(req);
+    if (!auth.ok) {
+      return res.status(auth.status).json({ success: false, error: auth.error });
     }
 
     // Parse binary FormData chunk with Multer

@@ -2,7 +2,7 @@
 
 import { MongoClient } from "mongodb";
 import { handleWireAlertsGet } from "../lib/wireAlerts.js";
-import { applySecurityHeaders, verifyAdminPassword } from "../lib/security.js";
+import { applySecurityHeaders, issueAdminSessionToken, verifyAdminPassword } from "../lib/security.js";
 import { ensureDatabaseIndexes } from "../lib/dbIndexes.js";
 
 // =====================================
@@ -57,7 +57,7 @@ export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, x-admin-password, x-subscriber-token"
+    "Content-Type, Authorization, x-admin-token, x-admin-password, x-subscriber-token"
   );
 
   // Preflight
@@ -95,7 +95,7 @@ export default async function handler(req, res) {
     const queryFilter = isAuthenticated
       ? {}
       : {
-          type: { $nin: ["contact", "quote_request"] },
+          type: { $nin: ["contact", "quote_request", "media_asset", "seo_config", "admin_settings", "brand"] },
           email: { $not: /@analytics\.local$/i },
         };
 
@@ -105,14 +105,17 @@ export default async function handler(req, res) {
       .sort({
         createdAt: -1,
       })
-      .limit(isAuthenticated ? 600 : 250)
+      .limit(isAuthenticated ? 800 : 250)
       .toArray();
 
     let filteredUsers = users;
+    const hasAdminAuthHeader = Boolean(
+      req.headers["x-admin-password"] || req.headers["authorization"] || req.headers["x-admin-token"]
+    );
 
-    res.setHeader("Vary", "x-admin-password");
+    res.setHeader("Vary", "x-admin-password, Authorization, x-admin-token");
     if (!isAuthenticated) {
-      if (req.headers["x-admin-password"]) {
+      if (hasAdminAuthHeader) {
         res.setHeader("Cache-Control", "private, no-store");
       } else {
         res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
@@ -179,8 +182,10 @@ export default async function handler(req, res) {
       type: item.type || "product",
     }));
 
+    let sessionInfo = null;
     if (isAuthenticated) {
       res.setHeader("Cache-Control", "private, no-store");
+      sessionInfo = issueAdminSessionToken();
     }
 
     // =====================================
@@ -191,6 +196,7 @@ export default async function handler(req, res) {
       count: formattedUsers.length,
       data: formattedUsers,
       isAdmin: isAuthenticated,
+      ...(sessionInfo ? { adminToken: sessionInfo.token, tokenExpiresAt: sessionInfo.expiresAt } : {}),
     });
   } catch (error) {
     console.error("MongoDB Fetch Error:", error);
