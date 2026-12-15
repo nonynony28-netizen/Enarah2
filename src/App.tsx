@@ -4,6 +4,7 @@ import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-
 import WhatsAppButton from './components/WhatsAppButton'
 import AIChatWidget from './components/AIChatWidget'
 import OfflineNotice from './components/OfflineNotice'
+import MaintenanceGate from './components/MaintenanceGate'
 import Layout from './Layout'
 import ScrollRestoration from './components/ScrollRestoration'
 
@@ -105,6 +106,7 @@ function App() {
 
   return (
     <>
+      <MaintenanceGate />
       <ScrollRestoration />
       <OfflineNotice />
 

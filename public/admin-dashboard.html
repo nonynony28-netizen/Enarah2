@@ -291,6 +291,7 @@
         </div>
         <div class="header-actions">
           <input type="text" id="globalQuickSearch" class="cms-input" style="width:210px;" placeholder="🔎 بحث شامل في المنصة..." oninput="handleGlobalSearch()" />
+          <div id="siteLiveStatusPill" class="health-pill" style="cursor:pointer;" onclick="switchSection('settings')" title="انقر للتحكم في إغلاق أو تشغيل الموقع"><span>●</span><span>الموقع: مفتوح 🟢</span></div>
           <div id="systemHealthBadge" class="health-pill"><span>●</span><span>جاري الفحص...</span></div>
           <span id="lastSyncTimestamp" style="font-size:11px; color:var(--text-muted);">آخر مزامنة: --</span>
           <button class="btn btn-ghost btn-sm" onclick="refreshAllData()">تحديث 🔄</button>
@@ -820,6 +821,34 @@
 
       <!-- 15. GENERAL SETTINGS, ACTIVITY LOG & REAL BACKUP -->
       <section id="sec-settings" class="tab-view">
+        <div class="panel" style="border-color:rgba(245,158,11,0.35);">
+          <h3 class="panel-title">
+            <span>🔒 التحكم في تشغيل وإغلاق الموقع مؤقتاً (وضع الصيانة)</span>
+            <span id="maintStatusBadge" class="pill pill-ok">الموقع مفتوح ويعمل بشكل طبيعي 🟢</span>
+          </h3>
+          <p style="font-size:12px; color:var(--text-muted); margin-top:-6px; margin-bottom:14px;">
+            يتيح لك هذا التحكم إغلاق الواجهة العامة مؤقتاً برسالة أنيقة وإعادة تشغيلها في أي لحظة خلال ثوانٍ دون حذف أي بيانات ودون التأثير على ترتيب الموقع في محركات البحث (`noindex` مؤقت أثناء الإغلاق فقط).
+          </p>
+          <div class="two-col">
+            <div>
+              <div class="field-group"><label class="field-label">عنوان شاشة الإغلاق</label><input type="text" id="set_maint_title" class="cms-input" value="الموقع قيد التحديث حالياً" placeholder="الموقع قيد التحديث حالياً" /></div>
+              <div class="field-group"><label class="field-label">إظهار أزرار واتساب والاتصال للزوار أثناء الإغلاق</label>
+                <select id="set_maint_show_contact" class="cms-select">
+                  <option value="true">نعم — إظهار أزرار التواصل ✅</option>
+                  <option value="false">لا — إخفاء أزرار التواصل 🚫</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <div class="field-group"><label class="field-label">الرسالة الظاهرة للزوار</label><textarea id="set_maint_message" class="cms-textarea" placeholder="نعمل حالياً على تحديث وتطوير الموقع لتقديم تجربة أفضل لكم. سنعود للعمل قريباً بإذن الله.">نعمل حالياً على تحديث وتطوير الموقع لتقديم تجربة أفضل لكم. سنعود للعمل قريباً بإذن الله.</textarea></div>
+            </div>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:4px;">
+            <button id="toggleMaintenanceBtn" class="btn btn-danger" onclick="toggleSiteMaintenance()">إغلاق الموقع مؤقتاً 🔒</button>
+            <button class="btn btn-primary" onclick="saveGeneralSettings()">حفظ رسالة وإعدادات الإغلاق 💾</button>
+          </div>
+        </div>
+
         <div class="two-col">
           <div class="panel">
             <h3 class="panel-title">⚙️ الإعدادات العامة للموقع والتواصل</h3>
@@ -3233,19 +3262,61 @@
     // =========================================================================
     // 15. GENERAL SETTINGS, ACTIVITY LOG & REAL BACKUP
     // =========================================================================
+    function getCurrentMaintenanceMode() {
+      const rec = allItems.find((i) => i.email === "admin_settings@app.local" || i.type === "admin_settings");
+      if (!rec) return false;
+      return parsePhoneJson(rec).maintenanceMode === true;
+    }
+
+    function updateMaintenanceUiBadges(isClosed) {
+      const headerPill = document.getElementById("siteLiveStatusPill");
+      const badge = document.getElementById("maintStatusBadge");
+      const btn = document.getElementById("toggleMaintenanceBtn");
+      if (headerPill) {
+        headerPill.className = isClosed ? "health-pill error" : "health-pill";
+        headerPill.innerHTML = isClosed ? "<span>●</span><span>الموقع: مغلق مؤقتاً 🔴</span>" : "<span>●</span><span>الموقع: مفتوح 🟢</span>";
+      }
+      if (badge) {
+        badge.className = isClosed ? "pill pill-danger" : "pill pill-ok";
+        badge.textContent = isClosed ? "الموقع مغلق مؤقتاً (وضع الصيانة مفعل) 🔴" : "الموقع مفتوح ويعمل بشكل طبيعي 🟢";
+      }
+      if (btn) {
+        btn.className = isClosed ? "btn btn-success" : "btn btn-danger";
+        btn.textContent = isClosed ? "إعادة تشغيل الموقع الآن 🟢" : "إغلاق الموقع مؤقتاً 🔒";
+      }
+    }
+
     function populateGeneralSettingsForm() {
       const rec = allItems.find((i) => i.email === "admin_settings@app.local" || i.type === "admin_settings");
-      if (!rec) return;
-      const m = parsePhoneJson(rec);
+      const m = rec ? parsePhoneJson(rec) : {};
       document.getElementById("set_whatsapp").value = m.whatsapp || "";
       document.getElementById("set_phones").value = m.phones || "";
       document.getElementById("set_branches").value = m.branches || "";
       document.getElementById("set_hours").value = m.hours || "";
       document.getElementById("set_banner").value = m.banner || "";
       document.getElementById("set_social").value = m.social || "";
+
+      document.getElementById("set_maint_title").value = m.maintenanceTitle || "الموقع قيد التحديث حالياً";
+      document.getElementById("set_maint_message").value = m.maintenanceMessage || "نعمل حالياً على تحديث وتطوير الموقع لتقديم تجربة أفضل لكم. سنعود للعمل قريباً بإذن الله.";
+      document.getElementById("set_maint_show_contact").value = m.maintenanceShowContact === false ? "false" : "true";
+      updateMaintenanceUiBadges(m.maintenanceMode === true);
     }
 
-    async function saveGeneralSettings() {
+    async function toggleSiteMaintenance() {
+      const currentlyClosed = getCurrentMaintenanceMode();
+      const nextMode = !currentlyClosed;
+      const msg = nextMode
+        ? "هل تريد إغلاق الموقع العام مؤقتاً الآن؟ (ستبقى لوحة التحكم مفتوحة ويمكنك إعادة تشغيله في أي لحظة)"
+        : "هل تريد إعادة تشغيل الموقع العام وإتاحته لجميع الزوار الآن؟";
+      if (!confirm(msg)) return;
+      await saveGeneralSettings(nextMode);
+    }
+
+    async function saveGeneralSettings(overrideMaintenanceMode = null) {
+      const nextMaintMode = typeof overrideMaintenanceMode === "boolean"
+        ? overrideMaintenanceMode
+        : getCurrentMaintenanceMode();
+
       const settingsObj = {
         type: "admin_settings",
         whatsapp: document.getElementById("set_whatsapp").value.trim(),
@@ -3253,7 +3324,11 @@
         branches: document.getElementById("set_branches").value.trim(),
         hours: document.getElementById("set_hours").value.trim(),
         banner: document.getElementById("set_banner").value.trim(),
-        social: document.getElementById("set_social").value.trim()
+        social: document.getElementById("set_social").value.trim(),
+        maintenanceMode: nextMaintMode,
+        maintenanceTitle: document.getElementById("set_maint_title").value.trim() || "الموقع قيد التحديث حالياً",
+        maintenanceMessage: document.getElementById("set_maint_message").value.trim() || "نعمل حالياً على تحديث وتطوير الموقع لتقديم تجربة أفضل لكم. سنعود للعمل قريباً بإذن الله.",
+        maintenanceShowContact: document.getElementById("set_maint_show_contact").value !== "false"
       };
       const res = await apiFetch("/save-user", {
         method: "POST",
@@ -3266,8 +3341,16 @@
         })
       });
       if (res.ok) {
-        logAdminActivity("تحديث الإعدادات العامة", "admin_settings", "بيانات الموقع", `واتساب: ${settingsObj.whatsapp || "-"}`);
-        showToast("تم حفظ الإعدادات العامة ✅");
+        updateMaintenanceUiBadges(nextMaintMode);
+        const actionTitle = typeof overrideMaintenanceMode === "boolean"
+          ? (nextMaintMode ? "إغلاق الموقع مؤقتاً" : "إعادة تشغيل الموقع")
+          : "تحديث الإعدادات العامة";
+        logAdminActivity(actionTitle, "admin_settings", nextMaintMode ? "مغلق مؤقتاً" : "مفتوح", settingsObj.maintenanceTitle);
+        showToast(
+          typeof overrideMaintenanceMode === "boolean"
+            ? (nextMaintMode ? "تم إغلاق الموقع مؤقتاً بنجاح 🔒" : "تم إعادة تشغيل الموقع للزوار بنجاح 🟢")
+            : "تم حفظ الإعدادات بنجاح ✅"
+        );
         loadItems(true);
       } else {
         showToast("فشل حفظ الإعدادات", true);
