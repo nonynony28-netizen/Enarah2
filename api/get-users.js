@@ -129,7 +129,14 @@ export default async function handler(req, res) {
     void ensureDatabaseIndexes(db);
 
     if (!isAuthenticated && scope === "public") {
-      res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
+      const typeParam = urlObj.searchParams.get("type") || "";
+      const isSettingsOnly = typeParam === "admin_settings";
+      res.setHeader(
+        "Cache-Control",
+        isSettingsOnly
+          ? "public, s-maxage=5, stale-while-revalidate=15"
+          : "public, s-maxage=30, stale-while-revalidate=60"
+      );
 
       const SYSTEM_SENTINEL_EMAILS = new Set([
         "admin_wire_prices@app.local",
@@ -140,36 +147,43 @@ export default async function handler(req, res) {
         "admin_seo_config@app.local",
       ]);
 
-      const queryFilter = {
-        $or: [
-          {
-            type: {
-              $in: [
-                "product",
-                "project",
-                "wire_prices",
-                "game_rewards",
-                "hero_video",
-                "secondary_video",
-                "brand",
-                "promotion",
-                "admin_settings",
-                "seo_config",
-                null,
-              ],
-            },
-          },
-          { type: { $exists: false } },
-        ],
-        publishStatus: { $nin: ["draft", "archived"] },
-        email: { $not: /@analytics\.local$/i },
-      };
+      const queryFilter = isSettingsOnly
+        ? {
+            $or: [
+              { type: "admin_settings" },
+              { email: "admin_settings@app.local" },
+            ],
+          }
+        : {
+            $or: [
+              {
+                type: {
+                  $in: [
+                    "product",
+                    "project",
+                    "wire_prices",
+                    "game_rewards",
+                    "hero_video",
+                    "secondary_video",
+                    "brand",
+                    "promotion",
+                    "admin_settings",
+                    "seo_config",
+                    null,
+                  ],
+                },
+              },
+              { type: { $exists: false } },
+            ],
+            publishStatus: { $nin: ["draft", "archived"] },
+            email: { $not: /@analytics\.local$/i },
+          };
 
       const users = await db
         .collection("users")
         .find(queryFilter)
         .sort({ createdAt: -1 })
-        .limit(300)
+        .limit(isSettingsOnly ? 1 : 300)
         .toArray();
 
       let latestGameRewardSeen = false;
